@@ -1,0 +1,54 @@
+{
+  "name": "@prismshadow/penguin-library-knowledge",
+  "version": "0.2.23",
+  "description": "The knowledge domain: the SAG local-index conventions — the data directory contract, the whole-disk scan scope with system-directory exclusions, and the search facade over the sag CLI (lexical first, semantic when a judge model is configured). A library package - the server imports it; nothing here imports the server.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/knowledge"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./data-dir": {
+      "types": "./dist/data-dir.d.ts",
+      "import": "./dist/data-dir.js"
+    },
+    "./exclusions": {
+      "types": "./dist/exclusions.d.ts",
+      "import": "./dist/exclusions.js"
+    },
+    "./search": {
+      "types": "./dist/search.d.ts",
+      "import": "./dist/search.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

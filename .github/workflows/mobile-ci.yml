@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           # The APK version must match the app's single source of truth (package.json),
           # the same field the launcher feeds to the hot-update check.
-          VERSION=$(node -p "require('./mobile/app/package.json').version")
+          VERSION=$(node -p "require('./package.json').version")
           BT="$ANDROID_HOME/build-tools/34.0.0"
           PLATFORM="$ANDROID_HOME/platforms/android-34/android.jar"
           rm -rf /tmp/apkbuild

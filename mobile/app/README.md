@@ -16,7 +16,7 @@ pnpm dev:app         # 需 HBuilderX（App 真机/打包）
 ## 构建与校验
 
 ```bash
-pnpm test             # vitest：store/client/pay/markdown 逻辑单测（Node 环境，stub uni）
+pnpm test             # vitest：store/client/pay/markdown/update 逻辑单测（Node 环境，stub uni）
 pnpm typecheck       # vue-tsc --noEmit
 pnpm build:h5        # → dist/build/h5
 pnpm build:mp-weixin # → dist/build/mp-weixin
@@ -37,6 +37,7 @@ src/
   pages/           index(大厅) detail(详情+演示) chat(对话) mine(我的)
   test/            setup.ts（内存版 uni stub）+ helpers.ts
   types/           与后端字段一一对应的类型（media_json、demoScript…）
+update/          §5.4 热更核心（版本清单 → 下载 → sha256 校验 → 应用/回滚）+ uni 存储适配
 ```
 
 ## 测试
@@ -45,7 +46,7 @@ src/
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 40 例，覆盖四处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（bootstrap 回落 mock、组织切换、开通失败回滚、指纹失败不谎报成功）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 51 例，覆盖五处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（bootstrap 回落 mock、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、篡改拒绝与旧态回滚、force 重试、坏清单/坏资源/离线容忍——其中热更链路用例跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 
@@ -58,7 +59,7 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 | §5.1 指纹 | 本地门禁（SoterAuthentication），只解锁本地 token |
 | §5.2 邀请码 | 复用云端 8 位码链路，UI 在「我的」 |
 | §5.3 支付 | `rechargeAndPay`：`/pay/recharge` → `code_url` → native SDK；轮询兜底 |
-| §5.4 热更 | 见设计文档；本期未落地（wgt 资源包机制待 spike） |
+| §5.4 热更 | `update/`：版本清单 → 下载 → sha256 校验 → 应用/回滚；清单地址由 `VITE_UPDATE_MANIFEST` 注入，启动时静默检查（未配置即零请求，`cachedAsset()` 供素材命中本地缓存） |
 
 ## 已知限制
 

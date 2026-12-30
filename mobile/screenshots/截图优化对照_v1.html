@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>竞品截图 · 优化版对照</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#f4f2ec;color:#1d1c1a;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;line-height:1.6;
+    padding:34px 24px 64px}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{font-size:24px;border-bottom:2px solid #1d1c1a;padding-bottom:12px;display:flex;justify-content:space-between;align-items:baseline}
+  h1 span{font-size:12px;font-weight:400;color:#6b675f}
+  .lede{color:#46433c;max-width:880px;margin:14px 0 26px}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #ddd8cb}
+  th,td{padding:12px 14px;border-bottom:1px solid #eceae1;text-align:left;vertical-align:middle}
+  th{font-size:11px;letter-spacing:.08em;color:#6b675f;background:#faf8f2;border-bottom:1px solid #ddd8cb}
+  tr:last-child td{border-bottom:0}
+  td.name{font-weight:600;width:120px}
+  td.name small{display:block;font-weight:400;color:#8a857a;font-size:11px;margin-top:2px}
+  .shot{border:1px solid #e2ded2;border-radius:8px;background:#f7f5ef;padding:6px;line-height:0}
+  .shot img{display:block;max-height:190px;width:auto;border-radius:4px}
+  .shot.opt{border-color:#bcd9cf;background:#f0f7f4}
+  .shot.none{color:#a39e92;font-size:12px;line-height:1.5;padding:12px}
+  .act{font-size:12px;color:#3c3a34;width:210px}
+  .act b{color:#0f6e56;font-weight:600}
+  .use{font-size:12px;color:#6b675f;width:170px}
+  .legend{margin-top:18px;font-size:12px;color:#6b675f;display:flex;gap:22px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>竞品截图 · 优化版对照 <span>2026-12-30 · v1 · 优化件在 competitors/opt/</span></h1>
+  <p class="lede">左列原图、中列优化版。优化只做三类安全动作：去白边、从样机中裁出手机主体并放大、统一重采样到 800px 长边。不调色、不改内容、不裁切信息区域。</p>
+
+  <table>
+    <tr><th>竞品</th><th>原图</th><th>优化版</th><th>优化动作</th><th>建议用途</th></tr>
+
+    <tr>
+      <td class="name">钉钉悟空<small>wukong-mobile.jpg<br>1662×1578</small></td>
+      <td><div class="shot"><img src="competitors/wukong-mobile.jpg" alt="悟空原图"></div></td>
+      <td><div class="shot opt"><img src="competitors/opt/thumb-wukong-mobile.png" alt="悟空优化"></div></td>
+      <td class="act">等比缩放到 <b>800px 长边</b>（800×760），保留全部会话内容与时间戳</td>
+      <td class="use">正文配图 · U10 论据</td>
+    </tr>
+
+    <tr>
+      <td class="name">千问办公<small>qwenwork-mobile-chat.jpg<br>941×1412</small></td>
+      <td><div class="shot"><img src="competitors/qwenwork-mobile-chat.jpg" alt="千问原图"></div></td>
+      <td><div class="shot opt"><img src="competitors/opt/thumb-qwenwork-mobile-chat.png" alt="千问优化"></div></td>
+      <td class="act">长图缩放到 <b>533×800</b>，四个分区完整可读</td>
+      <td class="use">移动端能力证据</td>
+    </tr>
+
+    <tr>
+      <td class="name">WorkBuddy<small>workbuddy-wecom.jpg<br>660×424</small></td>
+      <td><div class="shot"><img src="competitors/workbuddy-wecom.jpg" alt="WorkBuddy 原图"></div></td>
+      <td><div class="shot opt"><img src="competitors/opt/thumb-workbuddy-wecom.png" alt="WorkBuddy 优化"></div></td>
+      <td class="act">横版桌面图放大到 <b>800×514</b>（原图偏小，放大后清单文字更清楚）</td>
+      <td class="use">成果物形态参照</td>
+    </tr>
+
+    <tr>
+      <td class="name">HubSpot 首屏<small>hubspot-breeze-chat.png<br>600×450 样机</small></td>
+      <td><div class="shot"><img src="competitors/hubspot-breeze-chat.png" alt="HubSpot 首屏原图"></div></td>
+      <td><div class="shot opt"><img src="competitors/opt/hubspot-breeze-phone.png" alt="HubSpot 首屏优化"></div></td>
+      <td class="act">从样机中裁出手机主体（原有效区仅 45%×72%）并放大到 <b>658×800</b></td>
+      <td class="use">首屏叙事范本</td>
+    </tr>
+
+    <tr>
+      <td class="name">HubSpot 摘要<small>hubspot-home.webp<br>600×450 样机</small></td>
+      <td><div class="shot"><img src="competitors/hubspot-home.webp" alt="HubSpot 摘要原图"></div></td>
+      <td><div class="shot opt"><img src="competitors/opt/hubspot-home-phone.png" alt="HubSpot 摘要优化"></div></td>
+      <td class="act">同上，裁出手机主体放大到 <b>414×800</b>；内容为「AI 商机摘要 + 免责声明」页</td>
+      <td class="use">结果可验收样板</td>
+    </tr>
+
+    <tr>
+      <td class="name">Zoho CRM<small>无有效图</small></td>
+      <td><div class="shot none">官网 CDN 为占位缩略图；帮助中心 URL 内容存疑</div></td>
+      <td><div class="shot none">—</div></td>
+      <td class="act">无可优化对象，见索引 §1</td>
+      <td class="use">文字记缺口</td>
+    </tr>
+  </table>
+
+  <div class="legend">
+    <span><i style="background:#bcd9cf"></i>绿框 = 优化版（可直接引用）</span>
+    <span><i style="background:#e2ded2"></i>灰框 = 原始下载件</span>
+    <span>原始件一律保留在 competitors/，优化件不覆盖原图</span>
+  </div>
+</div>
+</body>
+</html>

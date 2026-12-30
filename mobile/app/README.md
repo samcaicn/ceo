@@ -22,20 +22,22 @@ pnpm build:h5        # → dist/build/h5
 pnpm build:mp-weixin # → dist/build/mp-weixin
 ```
 
-CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ APK 依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
+CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK（CI 默认产出 WebView 套壳包 `ceobuddy-apk`）；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ 原生基座包（`ceobuddy-apk-native`）依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
 
 ## 拿到 APK
 
-现状：CI 默认不产 APK——仓库变量 `MOBILE_OFFLINE_PACK` 未开启时 `apk` job 显示 **skipped**（显式跳过，不是失败；铁律见上）。两条拿包路径：
+现状：CI 每个 PR **默认**产出 WebView 套壳 APK（artifact `ceobuddy-apk`，零配置）；原生基座包（`ceobuddy-apk-native`）需仓库变量 `MOBILE_OFFLINE_PACK=true`，未开启时该 job 显示 **skipped**（显式跳过，不是失败；铁律见上）。
+
+**C. CI 默认产物（推荐，零配置）**：打开最新 PR 的 Actions run → 页面底部 Artifacts → 下载 `ceobuddy-apk`（包名 `com.ceobuddy`，内置该次 H5 构建，debug 签名，可直接安装）。命令行等价：`gh run download <run-id> -n ceobuddy-apk`。
 
 **A. 本机云打包，立等可取（约 3–5 分钟）**：HBuilderX 打开 `mobile/app` → 登录 DCloud → 「发行 → 原生 App-云打包」→ Android → 证书先用公共 / 测试证书 → 直接下载 apk（`manifest.json` 的 `appid` 为空时按引导创建应用获得 appkey）。
 
-**B. CI 自动出包（配一次，之后每个 PR 都有产物）**：
+**B. CI 自动出原生基座包（配一次，之后每个 PR 都有产物）**：
 
 1. dev.dcloud.net.cn 下载离线打包 SDK 与模板工程，把 gradle 工程目录（含 dcloud SDK）打成 zip，传到 CI 可匿名下载的内部地址；
 2. 仓库 Settings → Secrets and variables → Actions → Secrets 添加：`MOBILE_OFFLINE_PROJECT_URL`、`DCLOUD_APPKEY`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；
 3. 同页 Variables 添加 `MOBILE_OFFLINE_PACK = true`；
-4. 重跑 workflow（`workflow_dispatch` 或新 push）：run 底部出现 `ceobuddy-apk` artifact，直接下载。缺任何一项都会 `::error::` 显式失败，不会静默变绿。
+4. 重跑 workflow（`workflow_dispatch` 或新 push）：run 底部出现 `ceobuddy-apk-native` artifact，直接下载。缺任何一项都会 `::error::` 显式失败，不会静默变绿。
 
 ## 目录
 
@@ -80,7 +82,7 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 - **UnoCSS 未接线**：`unocss/vite` 的配置加载器在 Windows 下会把裸 `C:\...` 路径交给 Node ESM loader，构建以 `ERR_UNSUPPORTED_ESM_URL_SCHEME` 中止。POSIX 环境下恢复只需一步：装回 `unocss`，在 `vite.config.ts` 的 plugins 里加 `(await import('unocss/vite')).default()`。当前样式全部为 SCSS（含 scoped），不依赖原子类。
 - **sass 固定 1.x**：Vite 5 走 sass 的 legacy JS API（`sass.render`），sass 2.x 已移除该 API；升级 Vite 时需一并评估。
 - **云端接口为占位契约**：`/app/v1/*` 路径按设计文档 §4 约定命名，联调时以后端实际路径为准（`VITE_API_BASE` 可整体替换）；mock 兜底数据只服务于无网/未连通时的浏览演示。
-- **APK 的 CI 前置项**：需要内部维护的离线打包工程（含 dcloud SDK 的 gradlew 工程压缩包）、授权的 `DCLOUD_APPKEY` 与签名证书四件套，均以 GitHub Secrets + 仓库变量 `MOBILE_OFFLINE_PACK=true` 注入（workflow 头部有完整清单与报错行为）；本机手工出包仍走 HBuilderX「发行 → 原生 App-云打包」。
+- **APK 的 CI 前置项**：默认产出的 `ceobuddy-apk` 为 WebView 套壳包（内置 H5 构建、debug 签名，零配置）；原生基座包（`ceobuddy-apk-native`）另需内部维护的离线打包工程（含 dcloud SDK 的 gradlew 工程压缩包）、授权的 `DCLOUD_APPKEY` 与签名证书四件套，以 GitHub Secrets + 仓库变量 `MOBILE_OFFLINE_PACK=true` 注入（workflow 头部有完整清单与报错行为）；套壳包结构与签名完整但未在真机验证，本机手工出原生包仍走 HBuilderX「发行 → 原生 App-云打包」。
 
 ## 说明
 

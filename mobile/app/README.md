@@ -24,6 +24,19 @@ pnpm build:mp-weixin # → dist/build/mp-weixin
 
 CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ APK 依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
 
+## 拿到 APK
+
+现状：CI 默认不产 APK——仓库变量 `MOBILE_OFFLINE_PACK` 未开启时 `apk` job 显示 **skipped**（显式跳过，不是失败；铁律见上）。两条拿包路径：
+
+**A. 本机云打包，立等可取（约 3–5 分钟）**：HBuilderX 打开 `mobile/app` → 登录 DCloud → 「发行 → 原生 App-云打包」→ Android → 证书先用公共 / 测试证书 → 直接下载 apk（`manifest.json` 的 `appid` 为空时按引导创建应用获得 appkey）。
+
+**B. CI 自动出包（配一次，之后每个 PR 都有产物）**：
+
+1. dev.dcloud.net.cn 下载离线打包 SDK 与模板工程，把 gradle 工程目录（含 dcloud SDK）打成 zip，传到 CI 可匿名下载的内部地址；
+2. 仓库 Settings → Secrets and variables → Actions → Secrets 添加：`MOBILE_OFFLINE_PROJECT_URL`、`DCLOUD_APPKEY`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；
+3. 同页 Variables 添加 `MOBILE_OFFLINE_PACK = true`；
+4. 重跑 workflow（`workflow_dispatch` 或新 push）：run 底部出现 `ceobuddy-apk` artifact，直接下载。缺任何一项都会 `::error::` 显式失败，不会静默变绿。
+
 ## 目录
 
 ```

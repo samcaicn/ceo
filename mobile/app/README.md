@@ -22,7 +22,7 @@ pnpm build:h5        # → dist/build/h5
 pnpm build:mp-weixin # → dist/build/mp-weixin
 ```
 
-CI（`.github/workflows/mobile-ci.yml`）在 GitHub Actions 上跑 `install → test → typecheck → build:h5 → build:mp-weixin`，并上传微信小程序产物（`ceobuddy-mp-weixin`）；App 原生打包需要签名与 HBuilderX，不在 CI 内。
+CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ APK 依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
 
 ## 目录
 
@@ -37,7 +37,8 @@ src/
   pages/           index(大厅) detail(详情+演示) chat(对话) mine(我的)
   test/            setup.ts（内存版 uni stub）+ helpers.ts
   types/           与后端字段一一对应的类型（media_json、demoScript…）
-update/          §5.4 热更核心（版本清单 → 下载 → sha256 校验 → 应用/回滚）+ uni 存储适配
+  update/          §5.4 热更（抄 weauto/updater.py）：清单 → 流式下载(进度) → sha256 →
+                   先备份旧包 → 应用 → 失败/篡改自动回滚；用户数据键不入状态，回滚零损伤
 ```
 
 ## 测试
@@ -46,7 +47,7 @@ update/          §5.4 热更核心（版本清单 → 下载 → sha256 校验 
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 51 例，覆盖五处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（bootstrap 回落 mock、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、篡改拒绝与旧态回滚、force 重试、坏清单/坏资源/离线容忍——其中热更链路用例跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 61 例，覆盖六处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 
@@ -59,17 +60,18 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 | §5.1 指纹 | 本地门禁（SoterAuthentication），只解锁本地 token |
 | §5.2 邀请码 | 复用云端 8 位码链路，UI 在「我的」 |
 | §5.3 支付 | `rechargeAndPay`：`/pay/recharge` → `code_url` → native SDK；轮询兜底 |
-| §5.4 热更 | `update/`：版本清单 → 下载 → sha256 校验 → 应用/回滚；清单地址由 `VITE_UPDATE_MANIFEST` 注入，启动时静默检查（未配置即零请求，`cachedAsset()` 供素材命中本地缓存） |
+| §5.4 热更 | `update/`：按 `weauto/updater.py` 机制实现——版本清单 → 下载（带进度）→ sha256 校验 → **先备份当前 payload 再应用** → 失败 / 篡改自动回滚，`restoreUpdate()` 一键恢复；用户数据键不入状态（SKIP_FILES 契约，回滚零损伤）。清单地址由 `VITE_UPDATE_MANIFEST` 注入，启动静默检查（未配置零请求），`cachedAsset()` 供素材命中本地缓存 |
 
 ## 已知限制
 
 - **UnoCSS 未接线**：`unocss/vite` 的配置加载器在 Windows 下会把裸 `C:\...` 路径交给 Node ESM loader，构建以 `ERR_UNSUPPORTED_ESM_URL_SCHEME` 中止。POSIX 环境下恢复只需一步：装回 `unocss`，在 `vite.config.ts` 的 plugins 里加 `(await import('unocss/vite')).default()`。当前样式全部为 SCSS（含 scoped），不依赖原子类。
 - **sass 固定 1.x**：Vite 5 走 sass 的 legacy JS API（`sass.render`），sass 2.x 已移除该 API；升级 Vite 时需一并评估。
 - **云端接口为占位契约**：`/app/v1/*` 路径按设计文档 §4 约定命名，联调时以后端实际路径为准（`VITE_API_BASE` 可整体替换）；mock 兜底数据只服务于无网/未连通时的浏览演示。
-- **App 真机/打包不在 CI**：原生打包需要 HBuilderX 与签名密钥（见 CI 注释）；CI 验证 H5 与微信小程序两端构建。
+- **APK 的 CI 前置项**：需要内部维护的离线打包工程（含 dcloud SDK 的 gradlew 工程压缩包）、授权的 `DCLOUD_APPKEY` 与签名证书四件套，均以 GitHub Secrets + 仓库变量 `MOBILE_OFFLINE_PACK=true` 注入（workflow 头部有完整清单与报错行为）；本机手工出包仍走 HBuilderX「发行 → 原生 App-云打包」。
 
 ## 说明
 
 - 演示数据（mock）只用于无网环境浏览，不代表任何线上承诺。
+- 启动读取：首次成功后缓存最近一次云端数据（`ceobuddy.bootstrap.cache`），弱网 / 断网时优先展示用户上次真实数据，无缓存才回落演示目录。
 - 界面截图：`mobile/screenshots/{hall,detail,chat,mine}.png`（390×844，H5 构建产物的离线演示态）。
 - 视觉：深色沉浸式（大厅全宽大图 feed / 详情大图头图）。云端未提供封面时用 `components/coverTheme.ts` 的渐变 + 字形兜底；存在 `media_json.cover` / `demoGif` / `demoVideo` 时优先真实素材。

@@ -112,6 +112,27 @@ describe("bootstrap", () => {
     expect(service?.enabled).toBe(true);
     expect(marketing?.enabled).toBe(false);
   });
+
+  it("并发的 bootstrap 共享同一次请求", async () => {
+    routeRequests([{ url: "/mobile/bootstrap", data: payload() }]);
+    await Promise.all([store.bootstrap(), store.bootstrap(), store.bootstrap()]);
+    expect(uniStub().uni.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("离线时优先展示上次成功的数据，而不是演示目录", async () => {
+    const remote = payload({ wallet: { balanceFen: 8800, todayRemainingFen: 1200 } });
+    routeRequests([{ url: "/mobile/bootstrap", data: remote }]);
+    await store.bootstrap();
+
+    const req = uniStub().uni.request;
+    req.mockReset();
+    req.mockImplementation((options) => options.fail?.());
+    await store.bootstrap();
+
+    expect(store.state.offline).toBe(true);
+    expect(store.state.wallet.balanceFen).toBe(8800);
+    expect(store.state.capabilities.map((item) => item.id)).toEqual(["marketing", "service"]);
+  });
 });
 
 describe("switchOrganization", () => {

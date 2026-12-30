@@ -120,4 +120,28 @@ describe("client request", () => {
     await expect(client.request("/mobile/bootstrap", { retry: 2 })).rejects.toThrow("服务器开小差");
     expect(stub.uni.request).toHaveBeenCalledTimes(1);
   });
+
+  it("并发同一路径 GET 合并为一次请求", async () => {
+    routeRequests([{ url: "/mobile/bootstrap", data: { ok: true } }]);
+    const [a, b] = await Promise.all([
+      client.request("/mobile/bootstrap"),
+      client.request("/mobile/bootstrap"),
+    ]);
+    expect(a).toEqual({ ok: true });
+    expect(b).toEqual({ ok: true });
+    expect(uniStub().uni.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("完成后再次请求会重新发出", async () => {
+    routeRequests([{ url: "/mobile/bootstrap", data: { ok: true } }]);
+    await client.request("/mobile/bootstrap");
+    await client.request("/mobile/bootstrap");
+    expect(uniStub().uni.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("POST 不做并发合并", async () => {
+    routeRequests([{ url: "/auth/bind", data: { token: "t" } }]);
+    await Promise.all([client.bindPhone("13800000000", "1"), client.bindPhone("13800000000", "2")]);
+    expect(uniStub().uni.request).toHaveBeenCalledTimes(2);
+  });
 });

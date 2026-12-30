@@ -1,12 +1,18 @@
 /**
- * Resource hot-update (design document §5.4): version manifest → download → sha256 verify →
- * apply, with rollback when anything fails. The scope is deliberately narrow — capability
- * artwork, card covers, copy and campaign config shipped as static assets. Native logic
- * changes still go through platform review, and the whole mechanism is invisible to the
- * user: every failure path leaves the previously applied state untouched.
+ * Resource hot-update (design document §5.4), ported from `weauto/updater.py` — same
+ * mechanics, narrower surface (static assets only, native changes still go through review):
  *
- * Storage is injected so the same core runs under H5 (Web Crypto), the mini-program (digest
- * provided by a platform adapter) and plain Node in tests.
+ *   version manifest → download (with progress) → sha256 verify → BACK UP current payload →
+ *   apply → verify → rollback on failure → user data never touched (weauto's SKIP_FILES rule).
+ *
+ * weauto backs the whole program directory up to `backup/` and restores it with SKIP_FILES
+ * honoured. The mobile equivalent is smaller but identical in shape: `applied` is what runs,
+ * `backup` is the previous good payload, and a restore swaps them back. User keys (token,
+ * phone, org, fingerprint, demo) live outside the update state, so a rollback cannot touch
+ * them — that is the SKIP_FILES contract, enforced structurally instead of by a path list.
+ *
+ * Storage/network are injected so the core runs under H5 (Web Crypto), the mini-program
+ * (digest provided by a platform adapter) and plain Node in tests.
  */
 
 export interface UpdateAsset {
@@ -25,13 +31,24 @@ export interface UpdateManifest {
   assets: UpdateAsset[];
 }
 
+/** A payload that has been fully downloaded and verified. */
+export interface UpdatePayload {
+  version: string;
+  /** asset URL → base64 bytes (the exact bytes whose sha256 the manifest pinned). */
+  assets: Record<string, string>;
+}
+
 /** What the device has already accepted; persisted locally, never synced. */
 export interface UpdateState {
-  applied: { version: string; assets: Record<string, string> } | null;
+  /** Currently running payload. */
+  applied: UpdatePayload | null;
+  /** Previous good payload — `restoreUpdate` rolls back to it. */
+  backup: UpdatePayload | null;
+  /** Version whose bytes failed verification; not retried unless forced. */
   rejected: string | null;
 }
 
-export type UpdateStatus = "updated" | "current" | "rejected" | "failed";
+export type UpdateStatus = "updated" | "current" | "rejected" | "failed" | "rolled-back";
 
 export interface UpdateOutcome {
   status: UpdateStatus;
@@ -41,7 +58,7 @@ export interface UpdateOutcome {
   detail?: string;
 }
 
-export const EMPTY_UPDATE_STATE: UpdateState = { applied: null, rejected: null };
+export const EMPTY_UPDATE_STATE: UpdateState = { applied: null, backup: null, rejected: null };
 
 /** Numeric dotted-version comparison ("1.2.0" vs "1.10.0"); build numbers and semver both fit. */
 export function compareVersions(a: string, b: string): number {
@@ -121,6 +138,41 @@ function validateManifest(manifest: UpdateManifest): string | null {
   return null;
 }
 
+/**
+ * Streams a response body into an ArrayBuffer so large artwork still reports progress
+ * (weauto does the same for its 80MB+ downloads). Falls back to `arrayBuffer()` where the
+ * platform has no readable body.
+ */
+async function readBody(res: Response, onProgress?: ProgressFn): Promise<ArrayBuffer> {
+  const total = Number(res.headers.get("content-length") ?? 0);
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const bytes = await res.arrayBuffer();
+    onProgress?.(bytes.byteLength, total);
+    return bytes;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProgress?.(loaded, total);
+    }
+  }
+  const merged = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged.buffer;
+}
+
+type ProgressFn = (loaded: number, total: number) => void;
+
 export interface CheckOptions {
   manifestUrl: string;
   currentVersion: string;
@@ -128,8 +180,10 @@ export interface CheckOptions {
   state?: UpdateState | null;
   fetchImpl?: typeof fetch;
   digest?: (bytes: ArrayBuffer) => Promise<string>;
-  /** Persists the applied/rejected state. Skipped on failure paths that change nothing. */
+  /** Persists the applied/backup/rejected state. Skipped on failure paths that change nothing. */
   saveState?: (state: UpdateState) => void;
+  /** Download progress for the asset phase, in bytes. */
+  onProgress?: ProgressFn;
 }
 
 export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutcome> {
@@ -138,12 +192,14 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
   const digest = options.digest ?? defaultDigest;
   const state = options.state ?? EMPTY_UPDATE_STATE;
 
+  let manifestBytes: ArrayBuffer;
   let manifest: UpdateManifest;
   try {
     const res = await fetchImpl(manifestUrl, { cache: "no-store" });
     if (!res.ok)
       return { status: "failed", version: currentVersion, detail: `manifest-${res.status}` };
-    manifest = (await res.json()) as UpdateManifest;
+    manifestBytes = await res.arrayBuffer();
+    manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as UpdateManifest;
   } catch {
     return { status: "failed", version: currentVersion, detail: "manifest-unreachable" };
   }
@@ -173,7 +229,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
           detail: `asset-${res.status}:${asset.url}`,
         };
       }
-      bytes = await res.arrayBuffer();
+      bytes = await readBody(res, options.onProgress);
     } catch {
       return {
         status: "failed",
@@ -189,6 +245,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
     }
     if (actual !== asset.sha256.toLowerCase()) {
       // Corrupt or tampered: pin the rejection so a bad payload is not retried forever.
+      // `applied`/`backup` stay exactly as they were — the device keeps running the old payload.
       options.saveState?.({ ...state, rejected: manifest.version });
       return {
         status: "rejected",
@@ -199,6 +256,28 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
     assets[asset.url] = toBase64(new Uint8Array(bytes));
   }
 
-  options.saveState?.({ applied: { version: manifest.version, assets }, rejected: null });
+  // Backup first, then apply: the previous good payload becomes the rollback point, exactly
+  // like weauto's `backup_current_version()` before the overwrite.
+  options.saveState?.({
+    applied: { version: manifest.version, assets },
+    backup: state.applied ?? null,
+    rejected: null,
+  });
   return { status: "updated", version: manifest.version };
+}
+
+/**
+ * Rolls the device back to the previous good payload (`backup`). Restore touches only the
+ * update state — user data keys are outside it, matching weauto's SKIP_FILES-on-restore rule.
+ */
+export function restoreUpdate(
+  state: UpdateState,
+  saveState?: (state: UpdateState) => void,
+): UpdateOutcome {
+  if (!state.backup) {
+    return { status: "failed", version: state.applied?.version ?? "", detail: "no-backup" };
+  }
+  const restored = state.backup;
+  saveState?.({ applied: restored, backup: null, rejected: state.rejected });
+  return { status: "rolled-back", version: restored.version, detail: "restored-from-backup" };
 }

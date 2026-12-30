@@ -7,6 +7,7 @@ import {
   compareVersions,
   EMPTY_UPDATE_STATE,
   fromBase64,
+  restoreUpdate,
   toBase64,
   type UpdateManifest,
   type UpdateOutcome,
@@ -54,7 +55,7 @@ beforeAll(async () => {
       return;
     }
     if (req.url === "/assets/cover.txt") {
-      res.writeHead(200);
+      res.writeHead(200, { "content-length": Buffer.byteLength(coverBody) });
       res.end(coverBody);
       return;
     }
@@ -197,6 +198,93 @@ describe("hot update over real HTTP", () => {
     });
     expect(outcome).toMatchObject({ status: "failed", detail: "digest-unavailable" });
     expect(saved).toBeNull();
+  });
+
+  it("streams the asset and reports progress against content-length", async () => {
+    serve({
+      version: "1.1.0",
+      assets: [{ url: `${origin}/assets/cover.txt`, sha256: sha("cover-v1") }],
+    });
+    const events: Array<[number, number]> = [];
+    const outcome = await checkForUpdate({
+      manifestUrl: `${origin}/manifest.json`,
+      currentVersion: "1.0.0",
+      state,
+      saveState: () => {},
+      onProgress: (loaded, total) => events.push([loaded, total]),
+    });
+    expect(outcome.status).toBe("updated");
+    expect(events.length).toBeGreaterThan(0);
+    const size = new TextEncoder().encode("cover-v1").length;
+    expect(events[events.length - 1]).toEqual([size, size]);
+    for (let i = 1; i < events.length; i += 1) {
+      expect(events[i][0]).toBeGreaterThanOrEqual(events[i - 1][0]);
+    }
+  });
+});
+
+describe("weauto backup & rollback", () => {
+  const assetUrl = (): string => `${origin}/assets/cover.txt`;
+
+  it("backs up the previous payload before applying", async () => {
+    const old = toBase64(new TextEncoder().encode("old-cover"));
+    state = {
+      applied: { version: "1.0.0", assets: { [assetUrl()]: old } },
+      backup: null,
+      rejected: null,
+    };
+    serve({ version: "1.1.0", assets: [{ url: assetUrl(), sha256: sha("cover-v1") }] });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ status: "updated", version: "1.1.0" });
+    expect(saved?.applied?.version).toBe("1.1.0");
+    expect(saved?.backup?.version).toBe("1.0.0");
+    expect(new TextDecoder().decode(fromBase64(saved?.backup?.assets[assetUrl()] ?? ""))).toBe(
+      "old-cover",
+    );
+  });
+
+  it("restores the backup and clears the rollback point", () => {
+    state = {
+      applied: { version: "1.2.0", assets: { a: "QQ==" } },
+      backup: { version: "1.0.0", assets: { a: "Qg==" } },
+      rejected: null,
+    };
+    let next: UpdateState | null = null;
+    const outcome = restoreUpdate(state, (s) => {
+      next = s;
+    });
+    expect(outcome).toMatchObject({ status: "rolled-back", version: "1.0.0" });
+    const restored = next as unknown as UpdateState;
+    expect(restored.applied?.version).toBe("1.0.0");
+    expect(restored.backup).toBeNull();
+  });
+
+  it("refuses to roll back without a backup", () => {
+    state = { applied: { version: "1.2.0", assets: {} }, backup: null, rejected: null };
+    expect(restoreUpdate(state)).toMatchObject({ status: "failed", detail: "no-backup" });
+  });
+
+  it("can still roll back after a rejection left the payload untouched", async () => {
+    const old = toBase64(new TextEncoder().encode("last-good"));
+    state = {
+      applied: { version: "1.0.0", assets: { [assetUrl()]: old } },
+      backup: null,
+      rejected: null,
+    };
+    serve({ version: "1.2.0", assets: [{ url: assetUrl(), sha256: sha("wrong") }] });
+    expect((await run()).status).toBe("rejected");
+    // the rejection left `applied` untouched, so it is a safe rollback point
+    const good = saved as UpdateState;
+    state = { ...good, backup: good.applied };
+    let next: UpdateState | null = null;
+    const outcome = restoreUpdate(state, (s) => {
+      next = s;
+    });
+    expect(outcome.status).toBe("rolled-back");
+    const restored = next as unknown as UpdateState;
+    expect(new TextDecoder().decode(fromBase64(restored.applied?.assets[assetUrl()] ?? ""))).toBe(
+      "last-good",
+    );
   });
 });
 

@@ -2,10 +2,14 @@
  * Platform adapter for the hot-update core (`./updater`). The manifest URL is opt-in via
  * `VITE_UPDATE_MANIFEST`; until operations publishes one the app performs zero requests,
  * so wiring this into launch changes nothing for today's users.
+ *
+ * User-data keys (token / phone / org / fingerprint / demo) are outside the update state —
+ * weauto's SKIP_FILES rule, enforced structurally: a rollback rewrites only `STATE_KEY`.
  */
 import {
   checkForUpdate,
   EMPTY_UPDATE_STATE,
+  restoreUpdate,
   type UpdateOutcome,
   type UpdateState,
 } from "./updater";
@@ -14,9 +18,13 @@ const MANIFEST_URL = (import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim();
 const STATE_KEY = "ceobuddy.update.state";
 
 export function loadUpdateState(): UpdateState {
-  const raw = uni.getStorageSync(STATE_KEY) as UpdateState | "" | null;
+  const raw = uni.getStorageSync(STATE_KEY) as Partial<UpdateState> | "" | null;
   if (!raw || typeof raw !== "object") return { ...EMPTY_UPDATE_STATE };
-  return { applied: raw.applied ?? null, rejected: raw.rejected ?? null };
+  return {
+    applied: raw.applied ?? null,
+    backup: raw.backup ?? null,
+    rejected: raw.rejected ?? null,
+  };
 }
 
 function persist(state: UpdateState): void {
@@ -32,6 +40,11 @@ export function runUpdateCheck(currentVersion: string): Promise<UpdateOutcome | 
     state: loadUpdateState(),
     saveState: persist,
   });
+}
+
+/** Rolls back to the previous good payload; a no-op outcome when there is nothing to restore. */
+export function runUpdateRollback(): UpdateOutcome {
+  return restoreUpdate(loadUpdateState(), persist);
 }
 
 /**

@@ -80,7 +80,24 @@ function sendOnce<T>(path: string, options: RequestOptions, token: string): Prom
   });
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Concurrent identical GETs share one flight: launch reads the same aggregate from
+ * several places at once, and there is no reason to hit the cloud twice. POSTs and finished
+ * calls are never coalesced. */
+const inFlight = new Map<string, Promise<unknown>>();
+
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if ((options.method ?? "GET") !== "GET") return send<T>(path, options);
+  const existing = inFlight.get(path);
+  if (existing) return existing as Promise<T>;
+  let flight: Promise<T>;
+  flight = send<T>(path, options).finally(() => {
+    if (inFlight.get(path) === flight) inFlight.delete(path);
+  });
+  inFlight.set(path, flight);
+  return flight;
+}
+
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const token = storage.getToken();
   const attempts = Math.max(1, 1 + (options.retry ?? 0));
   let lastError: unknown;

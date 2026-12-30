@@ -45,15 +45,53 @@ function toast(title: string) {
   uni.showToast({ title, icon: "none" });
 }
 
+const BOOTSTRAP_CACHE_KEY = "ceobuddy.bootstrap.cache";
+
+/** Last successful payload, so a flaky network shows the user's own data instead of the demo
+ * catalog. Kept outside the state (it is a cache, not truth) and outside user keys. */
+function cacheBootstrap(payload: BootstrapPayload): void {
+  try {
+    uni.setStorageSync(BOOTSTRAP_CACHE_KEY, JSON.stringify({ at: Date.now(), payload }));
+  } catch {
+    // A full or unavailable storage must never break launch.
+  }
+}
+
+function readCachedBootstrap(): BootstrapPayload | null {
+  try {
+    const raw = uni.getStorageSync(BOOTSTRAP_CACHE_KEY);
+    if (typeof raw !== "string" || !raw) return null;
+    const parsed = JSON.parse(raw) as { payload?: BootstrapPayload };
+    return parsed.payload ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function useSessionStore() {
-  async function bootstrap() {
+  /** One launch can ask from several places; they share a single flight. */
+  let bootstrapping: Promise<void> | null = null;
+
+  function bootstrap(): Promise<void> {
+    if (!bootstrapping) {
+      bootstrapping = doBootstrap().finally(() => {
+        bootstrapping = null;
+      });
+    }
+    return bootstrapping;
+  }
+
+  async function doBootstrap() {
     try {
-      apply(await client.fetchBootstrap());
+      const payload = await client.fetchBootstrap();
+      apply(payload);
       state.offline = false;
+      cacheBootstrap(payload);
     } catch {
-      // Offline or no reachable cloud yet: guests still get the public catalog (§3.1), with a
-      // visible flag so nobody mistakes the demo content for live data.
-      apply(mockBootstrap());
+      // Offline or no reachable cloud yet: prefer the last real payload over the public demo
+      // catalog (§3.1), with a visible flag either way.
+      const cached = readCachedBootstrap();
+      apply(cached ?? mockBootstrap());
       state.offline = true;
     }
     state.bootstrapped = true;

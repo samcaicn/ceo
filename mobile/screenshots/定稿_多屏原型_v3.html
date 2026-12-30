@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CEOBuddy 移动版 · 定稿风格多屏原型</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#e7e4dc;color:#1d1c1a;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;line-height:1.5;
+    padding:36px 24px 72px}
+  .wrap{max-width:1240px;margin:0 auto}
+  header.top{display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:2px solid #1d1c1a;padding-bottom:14px;margin-bottom:10px}
+  header.top h1{font-size:25px}
+  header.top .meta{text-align:right;color:#6b675f;font-size:12px}
+  .lede{max-width:900px;color:#46433c;margin:16px 0 26px}
+
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 34px;
+    background:#fff;border:1px solid #d8d3c6;border-radius:12px;padding:12px 16px}
+  .flow .node{font-size:12px;padding:6px 12px;border:1px solid #cfcabf;border-radius:999px;background:#f7f5f1}
+  .flow .node.hi{border-color:#0f6e56;color:#0f6e56;background:#e1f5ee;font-weight:600}
+  .flow .arr{color:#b0aa9d;font-size:14px}
+
+  section{margin-bottom:34px}
+  .sec-h{font-size:15px;font-weight:600;margin-bottom:12px;display:flex;align-items:baseline;gap:10px}
+  .sec-h span.tag{font-size:11px;font-weight:400;color:#8a857a}
+  .phones{display:flex;gap:26px;flex-wrap:wrap}
+
+  .phone{width:292px;height:610px;border-radius:40px;background:#fff;
+    border:1px solid #cfcabf;box-shadow:0 0 0 1px #fff inset;position:relative;overflow:hidden;
+    display:flex;flex-direction:column}
+  .status{height:32px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;font-size:11px;font-weight:600;color:#1d1c1a;flex:none;background:#f7f5f1}
+  .screen{flex:1;overflow:hidden;display:flex;flex-direction:column;background:#f7f5f1}
+  .appbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px;flex:none}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+  .logo{width:22px;height:22px;border-radius:7px;background:#0f6e56;flex:none;position:relative}
+  .logo::after{content:"";position:absolute;inset:6px;border:1.5px solid #fff;border-radius:3px}
+  .org{font-size:11px;color:#6b675f;border:1px solid #ddd8cd;border-radius:999px;
+    padding:3px 9px;display:flex;align-items:center;gap:5px;background:#fff}
+  .org i{width:6px;height:6px;border-radius:50%;background:#1d9e75;display:inline-block}
+  .body{flex:1;padding:4px 14px 12px;overflow:hidden}
+  .tabbar{flex:none;height:50px;border-top:1px solid #eceae3;background:#fff;
+    display:flex;align-items:flex-start;justify-content:space-around;padding-top:8px}
+  .tabbar span{font-size:10px;color:#8a857a;display:flex;flex-direction:column;align-items:center;gap:2px}
+  .tabbar span.on{color:#0f6e56;font-weight:600}
+  .tabbar b{width:16px;height:3px;border-radius:2px;background:transparent;margin-top:3px}
+  .tabbar span.on b{background:#0f6e56}
+
+  .h-sec{font-size:11px;color:#8a857a;margin:14px 0 8px;letter-spacing:.04em}
+  .card{background:#fff;border:1px solid #eceae3;border-radius:14px;padding:12px;margin-bottom:10px}
+  .row{display:flex;align-items:center;gap:10px}
+  .grow{flex:1;min-width:0}
+  .t{font-size:13px;font-weight:600}
+  .s{font-size:11px;color:#8a857a;margin-top:2px}
+  .pill{font-size:10px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .g{background:#e1f5ee;color:#085041}
+  .y{background:#faeeda;color:#633806}
+  .n{background:#e6f1fb;color:#0c447c}
+  .r{background:#fcebeb;color:#791f1f}
+  .ic{width:34px;height:34px;border-radius:10px;flex:none;background:#e1f5ee;display:flex;align-items:center;justify-content:center}
+  .ic svg{stroke:#0f6e56}
+  .btn{display:block;text-align:center;font-size:12px;font-weight:600;border-radius:10px;padding:9px 0}
+  .btn.pri{background:#0f6e56;color:#fff}
+  .btn.sec{background:#fff;color:#0f6e56;border:1px solid #0f6e56}
+  .btn.gho{background:#fff;color:#5c5952;border:1px solid #ddd8cd}
+  .bar-track{height:6px;border-radius:3px;background:#efede6;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px;background:#0f6e56}
+  .kv{display:flex;justify-content:space-between;font-size:11px;color:#6b675f;padding:5px 0;border-bottom:1px dashed #efede6}
+  .kv:last-child{border-bottom:0}
+  .list-item{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #f2f0ea}
+  .list-item:last-child{border-bottom:0}
+  .thumb{width:44px;height:44px;border-radius:10px;flex:none}
+  .seg{display:flex;background:#e9e5da;border-radius:10px;padding:3px;gap:2px}
+  .seg div{flex:1;text-align:center;font-size:11px;padding:6px 0;border-radius:8px;color:#5c5952}
+  .seg div.on{background:#fff;color:#0f6e56;font-weight:600}
+  .note{font-size:11px;color:#8a857a;text-align:center;margin-top:8px}
+  .center{text-align:center}
+  .divider{height:1px;background:#efede6;margin:12px 0}
+  .donut{width:56px;height:56px;border-radius:50%;background:#0f6e56;color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>CEOBuddy 移动版 · 定稿风格多屏原型</h1>
+  <div class="meta">2026-12-30 · v3 定稿<br>骨架 = 结果工作台 · 6 屏</div>
+</header>
+
+<p class="lede">底部四个 tab：今日 / 货架 / 组织 / 我的。首屏是成果流而非对话框；AI 只出现在卡片标签、口径说明与追问入口。下面是六个关键屏与它们之间的跳转关系。</p>
+
+<div class="flow">
+  <span class="node hi">今日工作台</span><span class="arr">→</span>
+  <span class="node">结果卡详情</span><span class="arr">→</span>
+  <span class="node">分享 / 存成果库</span>
+  <span style="width:14px"></span>
+  <span class="node hi">货架</span><span class="arr">→</span>
+  <span class="node">能力详情</span><span class="arr">→</span>
+  <span class="node">跑真实数据</span>
+  <span style="width:14px"></span>
+  <span class="node hi">组织</span><span class="arr">→</span>
+  <span class="node">切公司 / 看额度</span>
+</div>
+
+<section>
+  <div class="sec-h">① 今日工作台 <span class="tag">首屏 · tab「今日」</span></div>
+  <div class="phones">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>今日</div>
+          <div class="org"><i></i>华泰贸易 ▾</div>
+        </div>
+        <div class="body">
+          <div class="seg" style="margin-bottom:12px">
+            <div class="on">待确认 2</div><div>进行中 1</div><div>已完成 12</div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <div class="grow"><div class="t">报价单已生成 · 华泰贸易</div><div class="s">近 30 天成交价 · 含税 · 3 个版本</div></div>
+              <span class="pill y">待确认</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <div class="btn pri" style="flex:1">查看结果</div>
+              <div class="btn gho" style="flex:1">改要求</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <div class="grow"><div class="t">舆情日报 · 汇丰餐饮</div><div class="s">已落库，等张贴到群</div></div>
+              <span class="pill g">已完成</span>
+            </div>
+            <div style="margin-top:10px"><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div></div>
+          </div>
+          <div class="h-sec">本周成果</div>
+          <div class="list-item">
+            <div class="thumb" style="background:#e1f5ee"></div>
+            <div class="grow"><div class="t" style="font-size:12px">月度经营分析</div><div class="s">12-28 · 42 秒</div></div>
+            <span class="pill n">可分享</span>
+          </div>
+          <div class="list-item">
+            <div class="thumb" style="background:#e6f1fb"></div>
+            <div class="grow"><div class="t" style="font-size:12px">合同要点提取</div><div class="s">12-26 · 3 份</div></div>
+            <span class="pill n">可分享</span>
+          </div>
+          <div class="note">想问细节，点卡片右下角一句追问即可</div>
+        </div>
+        <div class="tabbar"><span class="on">今日<b></b></span><span>货架<b></b></span><span>组织<b></b></span><span>我的<b></b></span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>报价单结果</div>
+          <div class="org">华泰贸易</div>
+        </div>
+        <div class="body">
+          <div class="card">
+            <div class="t" style="margin-bottom:6px">执行前复述</div>
+            <div class="s" style="color:#5c5952">将按近 30 天成交价生成 3 个报价版本，含税口径，落库为草稿；不会直接发送给客户。</div>
+            <div class="btn pri" style="margin-top:12px">确认无误，发送客户</div>
+          </div>
+          <div class="h-sec">口径与留痕</div>
+          <div class="kv"><span>取数范围</span><b>11-28 ~ 12-28</b></div>
+          <div class="kv"><span>计算方式</span><b>确定性脚本</b></div>
+          <div class="kv"><span>模型参与</span><b>仅措辞润色</b></div>
+          <div class="kv"><span>留痕编号</span><b>R-20261230-0417</b></div>
+          <div class="h-sec">结果摘要</div>
+          <div class="card" style="font-size:12px;color:#3c3a34">标准版 ¥12,800 · 折扣版 ¥11,900 · 大客户版 ¥13,600<div class="s" style="margin-top:4px">毛利区间与建议见附表，可展开</div></div>
+          <div class="divider"></div>
+          <div class="row" style="gap:8px">
+            <div class="btn sec" style="flex:1">复制摘要</div>
+            <div class="btn gho" style="flex:1">存成果库</div>
+          </div>
+        </div>
+        <div class="tabbar"><span>今日<b></b></span><span>货架<b></b></span><span>组织<b></b></span><span>我的<b></b></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-h">② 货架 <span class="tag">tab「货架」· 先逛后绑定</span></div>
+  <div class="phones">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>能力货架</div>
+          <div class="org"><i></i>华泰贸易 ▾</div>
+        </div>
+        <div class="body">
+          <div class="seg" style="margin-bottom:12px">
+            <div class="on">常用</div><div>电商版</div><div>餐饮版</div><div>全部</div>
+          </div>
+          <div class="h-sec">为你推荐</div>
+          <div class="card">
+            <div class="row">
+              <div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6"/></svg></div>
+              <div class="grow"><div class="t">月度经营分析</div><div class="s">账目与流水 → 结论与异常</div></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:10px"><span class="pill g">可验收演示</span><span class="pill y">约 12 积分</span></div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 13h6M10 17h6"/></svg></div>
+              <div class="grow"><div class="t">合同要点提取</div><div class="s">列风险条款与待办</div></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:10px"><span class="pill g">可验收演示</span><span class="pill y">约 8 积分</span></div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg></div>
+              <div class="grow"><div class="t">客户跟进草稿</div><div class="s">生成措辞，你确认再发</div></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:10px"><span class="pill y">约 5 积分</span></div>
+          </div>
+          <div class="note">每个能力都先给演示，不强制绑定组织</div>
+        </div>
+        <div class="tabbar"><span>今日<b></b></span><span class="on">货架<b></b></span><span>组织<b></b></span><span>我的<b></b></span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>月度经营分析</div>
+          <div class="org">华泰贸易</div>
+        </div>
+        <div class="body">
+          <div class="card">
+            <div class="t" style="margin-bottom:6px">可验收演示</div>
+            <div class="s" style="margin-bottom:10px;color:#5c5952">用脱敏样本先跑一遍，看完再决定真跑。</div>
+            <div style="background:#f7f5f1;border:1px solid #eceae3;border-radius:10px;padding:10px;font-size:11px;color:#5c5952">
+              上月营收 48.6 万，环比 +6.2%<br>异常：2 笔退款集中于同一渠道<br>结论：毛利改善来自客单价
+            </div>
+            <div class="btn pri" style="margin-top:10px">跑真实数据 · 约 12 积分</div>
+          </div>
+          <div class="h-sec">边界必读</div>
+          <div class="card" style="font-size:11px;color:#5c5952">
+            金额与比率由确定性脚本计算，不经模型改写；<br>不含税务与合规判断，仅作经营参考。
+          </div>
+          <div class="h-sec">计费用得清</div>
+          <div class="kv"><span>本次预计</span><b>12 积分</b></div>
+          <div class="kv"><span>本月剩余</span><b>386 / 500</b></div>
+          <div class="kv"><span>超支策略</span><b style="color:#0f6e56">自动暂停，不静默扣费</b></div>
+        </div>
+        <div class="tabbar"><span>今日<b></b></span><span class="on">货架<b></b></span><span>组织<b></b></span><span>我的<b></b></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-h">③ 组织与我的 <span class="tag">多组织切换 + 额度</span></div>
+  <div class="phones">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>组织总览</div>
+          <div class="org"><i></i>华泰贸易 ▾</div>
+        </div>
+        <div class="body">
+          <div class="card">
+            <div class="row">
+              <div class="grow"><div class="t">本月额度</div><div class="s">386 / 500 积分</div></div>
+              <div class="donut">77%</div>
+            </div>
+          </div>
+          <div class="h-sec">名下公司 · 3</div>
+          <div class="list-item">
+            <div class="thumb" style="background:#e6f1fb"></div>
+            <div class="grow"><div class="t" style="font-size:12px">华泰贸易</div><div class="s">2 项待确认 · 正常</div></div>
+            <span class="pill n">当前</span>
+          </div>
+          <div class="list-item">
+            <div class="thumb" style="background:#e1f5ee"></div>
+            <div class="grow"><div class="t" style="font-size:12px">汇丰餐饮</div><div class="s">1 项进行中 · 正常</div></div>
+            <span class="pill n">切换</span>
+          </div>
+          <div class="list-item">
+            <div class="thumb" style="background:#f5c4b3"></div>
+            <div class="grow"><div class="t" style="font-size:12px">明州物流</div><div class="s">额度预警 12%</div></div>
+            <span class="pill r">关注</span>
+          </div>
+          <div class="h-sec">跨公司待办</div>
+          <div class="card" style="font-size:12px;color:#3c3a34">2 家公司的同一供应商涨价，建议合并议价。<div class="s" style="margin-top:6px">来源：合同要点提取 · 可展开口径</div></div>
+          <div class="note">数据与额度彼此隔离，共用一个工作台</div>
+        </div>
+        <div class="tabbar"><span>今日<b></b></span><span>货架<b></b></span><span class="on">组织<b></b></span><span>我的<b></b></span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="brand"><span class="logo"></span>我的</div>
+          <div class="org">王总</div>
+        </div>
+        <div class="body">
+          <div class="card">
+            <div class="row">
+              <div class="ic" style="width:44px;height:44px;border-radius:50%;background:#e1f5ee;color:#0f6e56;font-weight:600;font-size:14px">W</div>
+              <div class="grow"><div class="t">王总</div><div class="s">3 家公司 · 企业主账号</div></div>
+              <span class="pill n">管理组织</span>
+            </div>
+          </div>
+          <div class="h-sec">用量</div>
+          <div class="kv"><span>本月已用</span><b>114 积分</b></div>
+          <div class="kv"><span>剩余</span><b>386 / 500</b></div>
+          <div class="kv"><span>下次重置</span><b>01-01</b></div>
+          <div class="kv"><span>超支策略</span><b style="color:#0f6e56">自动暂停</b></div>
+          <div class="h-sec">偏好</div>
+          <div class="list-item"><div class="grow"><div class="t" style="font-size:12px">默认组织</div><div class="s">打开时停在哪家</div></div><span class="pill n">华泰贸易</span></div>
+          <div class="list-item"><div class="grow"><div class="t" style="font-size:12px">结果卡分享</div><div class="s">默认含口径与留痕号</div></div><span class="pill g">已开启</span></div>
+          <div class="list-item"><div class="grow"><div class="t" style="font-size:12px">追问入口</div><div class="s">卡片角落是否显示</div></div><span class="pill g">已开启</span></div>
+          <div class="divider"></div>
+          <div class="note">设置里不放聊天开关——默认就没有主页对话框</div>
+        </div>
+        <div class="tabbar"><span>今日<b></b></span><span>货架<b></b></span><span>组织<b></b></span><span class="on">我的<b></b></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<p style="color:#6b675f;font-size:12px;max-width:900px">下一步可以把这套原型拆成开发清单：路由与 6 个页面的组件树、每张卡片所需字段（能力 id、预计积分、边界文本、演示脚本、留痕号）、以及底部四 tab 与组织切换的状态管理。需要就说一声。</p>
+
+</div>
+</body>
+</html>

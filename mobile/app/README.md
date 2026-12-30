@@ -1,0 +1,74 @@
+# CEOBuddy 移动版（uni-app · Vue3 + TS + Vite）
+
+设计文档：[CEOBuddy移动版_设计文档_v1.md](../CEOBuddy移动版_设计文档_v1.md) ｜ 选型依据：[开源参考项目筛选_v1.md](../开源参考项目筛选_v1.md)
+
+一个**面向用户的瘦客户端**：能力大厅 / 能力详情（对话式演示 + 结果卡）/ 对话 / 我的（绑定、8 位邀请码、指纹、钱包）。所有内容直连 ceoSaas 云端（`/app/v1/*`），未登录即可只读浏览。
+
+## 运行
+
+```bash
+pnpm install
+pnpm dev:h5          # 浏览器预览
+pnpm dev:mp-weixin   # 微信开发者工具打开 dist/dev/mp-weixin
+pnpm dev:app         # 需 HBuilderX（App 真机/打包）
+```
+
+## 构建与校验
+
+```bash
+pnpm test             # vitest：store/client/pay/markdown 逻辑单测（Node 环境，stub uni）
+pnpm typecheck       # vue-tsc --noEmit
+pnpm build:h5        # → dist/build/h5
+pnpm build:mp-weixin # → dist/build/mp-weixin
+```
+
+CI（`.github/workflows/mobile-ci.yml`）在 GitHub Actions 上跑 `install → test → typecheck → build:h5 → build:mp-weixin`，并上传微信小程序产物（`ceobuddy-mp-weixin`）；App 原生打包需要签名与 HBuilderX，不在 CI 内。
+
+## 目录
+
+```
+src/
+  api/client.ts    云端契约（bootstrap/绑定/入会/开通/支付），token 本地存储
+  api/platform.ts  运行时平台判断（App / H5 / 小程序），供支付分支与测试替换
+  api/pay.ts       native 支付（code_url → 微信/支付宝收银台，服务端回调为准）
+  api/mock.ts      公开只读兜底数据（离线/未连通时游客仍可逛）
+  store/session.ts 唯一前端状态；游客会话可读，动作需 token
+  components/      CapabilityCard / TabBar / MarkdownText + markdown.ts（行内解析纯函数）
+  pages/           index(大厅) detail(详情+演示) chat(对话) mine(我的)
+  test/            setup.ts（内存版 uni stub）+ helpers.ts
+  types/           与后端字段一一对应的类型（media_json、demoScript…）
+```
+
+## 测试
+
+```bash
+pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
+```
+
+逻辑层单测共 40 例，覆盖四处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（bootstrap 回落 mock、组织切换、开通失败回滚、指纹失败不谎报成功）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+
+## 与设计文档的对应
+
+| 设计点 | 实现 |
+|---|---|
+| §3.2 卡片字段 | `CapabilityCard` + `media_json`（cover/highlights/boundary/角标） |
+| §3.2 对话式演示 | `detail` 页渲染 `demoScript`（问/答/结果卡），无素材不放对应位置 |
+| §3.3 开通/关闭 | `session.toggleCapability` 乐观更新 + 回滚，写 `tenant_capabilities` |
+| §4.1 直连 | `api/client` 只调 `/app/v1/*`；未登录 401 → 引导「我的」 |
+| §5.1 指纹 | 本地门禁（SoterAuthentication），只解锁本地 token |
+| §5.2 邀请码 | 复用云端 8 位码链路，UI 在「我的」 |
+| §5.3 支付 | `rechargeAndPay`：`/pay/recharge` → `code_url` → native SDK；轮询兜底 |
+| §5.4 热更 | 见设计文档；本期未落地（wgt 资源包机制待 spike） |
+
+## 已知限制
+
+- **UnoCSS 未接线**：`unocss/vite` 的配置加载器在 Windows 下会把裸 `C:\...` 路径交给 Node ESM loader，构建以 `ERR_UNSUPPORTED_ESM_URL_SCHEME` 中止。POSIX 环境下恢复只需一步：装回 `unocss`，在 `vite.config.ts` 的 plugins 里加 `(await import('unocss/vite')).default()`。当前样式全部为 SCSS（含 scoped），不依赖原子类。
+- **sass 固定 1.x**：Vite 5 走 sass 的 legacy JS API（`sass.render`），sass 2.x 已移除该 API；升级 Vite 时需一并评估。
+- **云端接口为占位契约**：`/app/v1/*` 路径按设计文档 §4 约定命名，联调时以后端实际路径为准（`VITE_API_BASE` 可整体替换）；mock 兜底数据只服务于无网/未连通时的浏览演示。
+- **App 真机/打包不在 CI**：原生打包需要 HBuilderX 与签名密钥（见 CI 注释）；CI 验证 H5 与微信小程序两端构建。
+
+## 说明
+
+- 演示数据（mock）只用于无网环境浏览，不代表任何线上承诺。
+- 界面截图：`mobile/screenshots/{hall,detail,chat,mine}.png`（390×844，H5 构建产物的离线演示态）。
+- 视觉：深色沉浸式（大厅全宽大图 feed / 详情大图头图）。云端未提供封面时用 `components/coverTheme.ts` 的渐变 + 字形兜底；存在 `media_json.cover` / `demoGif` / `demoVideo` 时优先真实素材。

@@ -1,0 +1,74 @@
+# The mobile app (uni-app, Vue3 + TS + Vite) is its own pnpm workspace at mobile/app, outside
+# what scripts/ci-plan.mjs selects (packages/*, library/*, plugins/*), so it has its own
+# workflow rather than riding the main run. What a release needs from CI: the sources
+# typecheck, the logic layer passes its vitest suite, and both distributable surfaces compile
+# — H5 and the WeChat mini-program.
+# Native App packaging needs HBuilderX and signing keys and stays off CI.
+name: Mobile CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/app
+    steps:
+      # corepack fetches the pinned pnpm on first use; enabling again after setup-node puts the
+      # shims next to Node 24 (the same dance .github/actions/setup/action.yml does).
+      - uses: actions/checkout@v5
+      - name: Enable pnpm (corepack)
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm --version
+      # No pnpm store cache here: setup-node resolves one from the repository root, and this
+      # app's lockfile lives in mobile/app. A warm install is ~10s; keep the step simple.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Run pnpm on Node 24
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # Logic-layer unit tests (store/client/pay/markdown); the `uni` global is stubbed in
+      # src/test/setup.ts since the suite runs under plain Node.
+      - name: Unit tests (vitest)
+        run: pnpm test
+      - name: Typecheck (vue-tsc)
+        run: pnpm typecheck
+      - name: Build H5
+        run: pnpm build:h5
+      - name: Build WeChat mini-program
+        run: pnpm build:mp-weixin
+      # The bundle a developer imports straight into WeChat DevTools.
+      - name: Upload mini-program bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-mp-weixin
+          path: mobile/app/dist/build/mp-weixin
+          if-no-files-found: error
+          retention-days: 7

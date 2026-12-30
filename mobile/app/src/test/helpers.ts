@@ -25,6 +25,7 @@ interface UniStub {
     checkIsSupportSoterAuthentication: MockFn;
     startSoterAuthentication: MockFn;
     requestPayment: MockFn;
+    setClipboardData: MockFn;
   };
 }
 
@@ -43,6 +44,7 @@ const UNI_METHODS = [
   "checkIsSupportSoterAuthentication",
   "startSoterAuthentication",
   "requestPayment",
+  "setClipboardData",
 ] as const;
 
 /** Clear stored values and call history between tests. */

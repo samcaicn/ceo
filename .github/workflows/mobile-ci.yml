@@ -109,6 +109,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The APK version must match the app's single source of truth (package.json),
+          # the same field the launcher feeds to the hot-update check.
+          VERSION=$(node -p "require('./mobile/app/package.json').version")
           BT="$ANDROID_HOME/build-tools/34.0.0"
           PLATFORM="$ANDROID_HOME/platforms/android-34/android.jar"
           rm -rf /tmp/apkbuild
@@ -117,12 +120,12 @@ jobs:
           # file:// 下必须用相对路径引用资源
           sed -i 's#\(src\|href\)="/assets/#\1="./assets/#g' /tmp/apkbuild/assets/www/index.html
           cd /tmp/apkbuild
-          cat > AndroidManifest.xml <<'XML'
+          cat > AndroidManifest.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
               package="com.ceobuddy"
               android:versionCode="1"
-              android:versionName="1.0.0">
+              android:versionName="$VERSION">
             <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <application android:label="CEOBuddy" android:usesCleartextTraffic="true"
@@ -179,13 +182,13 @@ jobs:
               -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-              --out ceobuddy-h5.apk aligned.apk
-          ls -l ceobuddy-h5.apk
+              --out "ceobuddy-$VERSION.apk" aligned.apk
+          ls -l "ceobuddy-$VERSION.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ceobuddy-apk
-          path: /tmp/apkbuild/ceobuddy-h5.apk
+          path: /tmp/apkbuild/ceobuddy-*.apk
           if-no-files-found: error
 
   # 原生基座包（需授权）：HBuilderX 云打包之外的 CI 通路，前置项均为 secrets/变量，不在仓库里。

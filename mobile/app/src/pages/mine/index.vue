@@ -4,15 +4,20 @@ import TabBar, { type TabName } from "@/components/TabBar.vue";
 import { useSessionStore } from "@/store/session";
 import * as client from "@/api/client";
 import { rechargeAndPay } from "@/api/pay";
+import { isAppPlatform } from "@/api/platform";
 import type { PayChannel } from "@/types";
 
 const store = useSessionStore();
 const state = store.state;
+// SoterAuthentication is a plus.* capability: it exists only in a native uni-app shell.
+// In H5 / the WebView APK the honest answer is to hide the switch and say why.
+const biometricsAvailable = isAppPlatform();
 
 const phone = ref("");
 const code = ref("");
 const inviteCode = ref("");
 const paying = ref(false);
+const myCode = ref("");
 
 const tiers: { label: string; amountFen: number; gift: string }[] = [
   { label: "¥30", amountFen: 3000, gift: "赠 3 元" },
@@ -73,6 +78,25 @@ async function join() {
   } catch (error) {
     uni.showToast({
       title: error instanceof Error ? error.message : "邀请码无效",
+      icon: "none",
+    });
+  }
+}
+
+async function createCode() {
+  if (!state.token) {
+    uni.showToast({ title: "先绑定身份再生成分享码", icon: "none" });
+    return;
+  }
+  try {
+    const result = await client.generateBindingCode();
+    myCode.value = result.code;
+    // Minting and copying in one tap: the code is only useful if it reaches a chat app.
+    uni.setClipboardData({ data: result.code });
+    uni.showToast({ title: `分享码 ${result.code} 已复制`, icon: "none" });
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : "生成失败",
       icon: "none",
     });
   }
@@ -171,6 +195,14 @@ function navigate(tab: TabName) {
       </view>
     </view>
 
+    <view v-if="state.token" class="card">
+      <text class="card-title">我的分享码</text>
+      <view class="row">
+        <text class="field code">{{ myCode || "生成后展示" }}</text>
+        <button class="mini" @tap="createCode">{{ myCode ? "换一个" : "生成" }}</button>
+      </view>
+    </view>
+
     <view class="card">
       <text class="card-title">钱包</text>
       <view class="wallet">
@@ -193,8 +225,13 @@ function navigate(tab: TabName) {
 
     <view v-if="state.phone" class="card switches">
       <view class="switch-line">
-        <text>指纹解锁</text>
-        <switch :checked="state.fingerprintEnabled" @change="onFingerprintChange" />
+        <text>指纹解锁{{ biometricsAvailable ? "" : "（仅 App 端）" }}</text>
+        <switch
+          v-if="biometricsAvailable"
+          :checked="state.fingerprintEnabled"
+          @change="onFingerprintChange"
+        />
+        <text v-else class="hint">H5 / 套壳包无生物识别能力</text>
       </view>
       <button class="danger" @tap="store.signOut()">退出登录</button>
     </view>
@@ -268,6 +305,14 @@ function navigate(tab: TabName) {
   background: rgb(255 255 255 / 8%);
   font-size: 28rpx;
   color: #fff;
+}
+
+.code {
+  flex: 1;
+  margin-bottom: 0;
+  text-align: center;
+  letter-spacing: 6rpx;
+  color: #93c5fd;
 }
 
 .row {

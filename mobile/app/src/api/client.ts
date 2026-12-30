@@ -134,7 +134,12 @@ export function bindSso(provider: string): Promise<BindResult> {
   return request<BindResult>("/auth/sso", { method: "POST", data: { provider } });
 }
 
-/** `generateBindingCode(8)`/`completeJoin` chain, called from 「我的」's invite-code page. */
+/** The cloud mints an 8-digit code the owner can share; the recipient redeems it via `joinByCode`. */
+export function generateBindingCode(): Promise<{ code: string }> {
+  return request("/binding_codes", { method: "POST" });
+}
+
+/** Redeem someone else's 8-digit code from 「我的」's invite-code card. */
 export function joinByCode(
   code: string,
 ): Promise<{ organizations: { id: string; name: string; status: string }[] }> {

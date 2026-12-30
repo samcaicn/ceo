@@ -8,6 +8,9 @@ type UniPluginFactory = (options?: Record<string, unknown>) => object[];
 const require = createRequire(import.meta.url);
 const pluginModule = require("@dcloudio/vite-plugin-uni") as { default: UniPluginFactory };
 const uni: UniPluginFactory = pluginModule.default ?? (pluginModule as unknown as UniPluginFactory);
+// Single source of truth for the app version: `package.json`. The launcher passes this to the
+// hot-update check, and CI reads the same field when it stamps the APK, so the two can never drift.
+const pkg = require("./package.json") as { version: string };
 
 // uni-app (Vue3 + TS + Vite). The platform is chosen by the CLI (`uni`, `uni -p mp-weixin`,
 // `uni -p app`), which sets UNI_PLATFORM before this config is read.
@@ -17,4 +20,7 @@ const uni: UniPluginFactory = pluginModule.default ?? (pluginModule as unknown a
 // POSIX checkout it can be added with one line: `(await import('unocss/vite')).default().
 export default defineConfig({
   plugins: [uni()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
 });

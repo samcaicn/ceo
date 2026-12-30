@@ -236,6 +236,36 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 
 ---
 
+## 11. 落地现状与差距（2026-12-31）
+
+**已交付（PR #1，CI 全绿）**
+- 端：大厅 / 详情（对话式演示）/ 对话 / 我的四页 + TabBar；session 状态机；`api/client` 契约层（重试、并发 GET 合并、token 生命周期）；游客只读 + mock 兜底；启动缓存（断网优先上次真实数据）。
+- 热更：对齐 `weauto/updater.py`——先备份后应用、sha256 校验、rejected 锁定、`restoreUpdate()` 回滚、流式下载进度；清单地址由 `VITE_UPDATE_MANIFEST` 注入（未配置零请求）；用户数据键不入状态（SKIP_FILES 契约）。
+- CI：四条铁律入档；每 PR 产 H5、微信小程序包、WebView 套壳 APK（artifact `ceobuddy-apk`，debug 签名，aapt2/d8/apksigner 全手工流水线）；原生云包 job（`ceobuddy-apk-native`）预留，secrets 缺失显式报错。
+- 测试：63 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
+
+**四条链路的真实状态**
+| 链路 | 端上 | 端到端 |
+|---|---|---|
+| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（默认 `https://api.ceobuddy.cn/app/v1`，`VITE_API_BASE` 可覆盖） | ❌ 无测试环境/账号，未联调；mock 仅离线兜底 |
+| 热更新 | ✅ 机制齐备 | ⚠️ 缺线上清单源（`VITE_UPDATE_MANIFEST` 未配），启动检查零请求 |
+| 指纹 | ✅ 本机门禁（SoterAuthentication，生物信息不出设备） | ⚠️ 仅原生基座可用；H5 / 套壳包已在 UI 明示降级（隐藏开关） |
+| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ❌ 动作类接口同样待真实环境 |
+
+**本轮修复（2026-12-31）**
+1. **版本号单点化**：以 `package.json` 为唯一来源，经 Vite `define` 注入 `__APP_VERSION__`（launcher 用它做热更基准）；CI 打 APK 时读同一字段写 `versionName`——此前 package 0.1.0 / APK 1.0.0 / 热更基准 0.0.0 三处分裂的问题消除。
+2. **分享码生成闭环**：补齐 `generateBindingCode()`（云端铸码，端上不派生）+「我的」页「我的分享码」卡片（生成/换一个 + 复制剪贴板）；与 §5.2 语义一致（纯数字码、不带链接）。
+3. **指纹平台降级**：非 App 平台（H5 / WebView 套壳）不再展示无法工作的开关，改为明示「仅 App 端」，避免假功能。
+4. **联调准备**：新增 `.env.example`（`VITE_API_BASE` / `VITE_UPDATE_MANIFEST`），`.env` 保持 git-ignored。
+
+**剩余缺口（需外部输入或拍板）**
+- ceoSaas 测试环境 URL + 测试账号/邀请码 → 契约冒烟与端到端验收；
+- 热更清单与素材托管位置（Pages/CDN，§9-B5）→ 发 v1.0.1 演练检测→下载→校验→回滚全链路；
+- 「一机一码」若指**云侧设备身份**（防共享账号），属新功能，需 ceoSaas 配合（§9-B2 扩展），当前本地指纹不应也不会上传生物特征；
+- native 支付 / 推送依赖原生基座（DCloud 授权 + 签名证书），套壳包内 `pay` 的原生分支不可达。
+
+---
+
 ## 附：参考
 
 - **呈现参考**：`https://tuptup.top`（ChatBuddy 首页：Hero 对话演示 + 结果卡 + stat-strip + 30 秒 CTA）；同源视觉 token 见 face.tuptup.top `landing.css`（本地副本 `facemarkcloud/cloudflare/dist/landing.css`）

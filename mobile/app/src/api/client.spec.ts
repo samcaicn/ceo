@@ -144,4 +144,27 @@ describe("client request", () => {
     await Promise.all([client.bindPhone("13800000000", "1"), client.bindPhone("13800000000", "2")]);
     expect(uniStub().uni.request).toHaveBeenCalledTimes(2);
   });
+
+  it("生成分享码：POST /binding_codes 并返回云端铸的码", async () => {
+    routeRequests([{ url: "/binding_codes", data: { code: "12345678" } }]);
+
+    await expect(client.generateBindingCode()).resolves.toEqual({ code: "12345678" });
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().url).toBe(`${client.API_BASE}/binding_codes`);
+  });
+
+  it("邀请码加入组织：POST /organizations/join 携带 code", async () => {
+    routeRequests([
+      {
+        url: "/organizations/join",
+        data: { organizations: [{ id: "org-x", name: "新组织", status: "active" }] },
+      },
+    ]);
+
+    const result = await client.joinByCode("12345678");
+
+    expect(result.organizations[0].name).toBe("新组织");
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().data).toEqual({ code: "12345678" });
+  });
 });

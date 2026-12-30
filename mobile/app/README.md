@@ -24,6 +24,21 @@ pnpm build:mp-weixin # → dist/build/mp-weixin
 
 CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK（CI 默认产出 WebView 套壳包 `ceobuddy-apk`）；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ 原生基座包（`ceobuddy-apk-native`）依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
 
+## 联调环境（.env）
+
+复制 `.env.example` 为 `.env`（已 git-ignore）后按环境填写：
+
+```bash
+cp .env.example .env
+```
+
+| 变量 | 作用 | 缺省行为 |
+|---|---|---|
+| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://api.ceobuddy.cn/app/v1`（`api/client.ts`） |
+| `VITE_UPDATE_MANIFEST` | 热更清单 URL | 空 = 启动时零请求（不检查更新） |
+
+联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 配 `VITE_UPDATE_MANIFEST` 后发一版新素材演练热更全链路（含回滚）。
+
 ## 拿到 APK
 
 现状：CI 每个 PR **默认**产出 WebView 套壳 APK（artifact `ceobuddy-apk`，零配置）；原生基座包（`ceobuddy-apk-native`）需仓库变量 `MOBILE_OFFLINE_PACK=true`，未开启时该 job 显示 **skipped**（显式跳过，不是失败；铁律见上）。
@@ -62,7 +77,7 @@ src/
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 61 例，覆盖六处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 63 例，覆盖六处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、分享码铸取/兑换）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 

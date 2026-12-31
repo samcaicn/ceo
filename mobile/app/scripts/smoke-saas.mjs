@@ -81,22 +81,25 @@ async function main() {
     `status=${denied.status}`,
   );
 
-  // 3. Anonymous device sign-in: idempotent, returns a credential pair the client replays
-  //    as X-Device-Id / X-Device-Token on authenticated calls.
+  // 3. Anonymous device sign-in: the same fingerprint resolves to the same device_id, so an
+  //    uninstall/reinstall that kept its durable anchor recovers the cloud record. Each call
+  //    issues a fresh 30-day token (the service is stateless), so only the id must be stable;
+  //    the client stores the newest token and replays it as X-Device-Id / X-Device-Token.
   const payload = { fingerprint: "smoke-fingerprint", platform: "devtools" };
   const device = await request("POST", "/devices/register", { body: payload });
   const deviceAgain = await request("POST", "/devices/register", { body: payload });
-  // `created` depends on whether this fingerprint was seen before, so repeated smoke runs
-  // against the same deployment are fine; what matters is a stable credential pair.
-  const stablePair =
+  const stableDevice =
     typeof device.data?.device_id === "string" &&
+    typeof deviceAgain.data?.device_id === "string" &&
+    deviceAgain.data.device_id === device.data.device_id &&
     typeof device.data?.device_token === "string" &&
-    deviceAgain.data?.device_id === device.data?.device_id &&
-    deviceAgain.data?.device_token === device.data?.device_token;
+    !!device.data.device_token &&
+    typeof deviceAgain.data?.device_token === "string" &&
+    !!deviceAgain.data.device_token;
   step(
-    "匿名 POST /devices/register → 凭证且幂等",
-    device.status === 200 && stablePair,
-    `status=${device.status} created=${String(device.data?.created)}`,
+    "匿名 POST /devices/register → 同指纹稳定 device_id + 新设备令牌",
+    device.status === 200 && deviceAgain.status === 200 && stableDevice,
+    `status=${device.status}/${deviceAgain.status} created=${String(device.data?.created)}→${String(deviceAgain.data?.created)}`,
   );
 
   if (readOnly) {

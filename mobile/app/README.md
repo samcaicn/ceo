@@ -32,7 +32,7 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 | 热更源 | https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json |
 | ceoSaas API | https://ceobuddy-mobile.pages.dev/api（移动端同域 Pages Function → Service Binding，已验证） |
 
-发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v>`；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 发应用。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
+发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（部署文件不进热更负载）；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 发应用。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
 
 ## 设备指纹与一机一码（卸载重装口径）
 
@@ -72,7 +72,7 @@ cp .env.example .env
 |---|---|
 | `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 9 个接口，含匿名设备注册），端上 `VITE_API_BASE=http://127.0.0.1:8787/api` 即可全流程演示 |
 | `pnpm smoke:saas [base]` | 契约冒烟：对 mock 自测或对真环境验收（10 步全绿即联调就绪） |
-| `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀>` | 生成热更清单 `version.json` + `assets/**`（含 sha256）；托管到默认热更源对应路径即生效（无需配 env） |
+| `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀> [--exclude <前缀>]` | 生成热更清单 `version.json` + 与构建树一致的负载（含 sha256）；`--exclude` 把 Pages Function / `wrangler.toml` 等部署文件排除在热更资产之外；托管到默认热更源对应路径即生效（无需配 env） |
 
 ## 拿到 APK
 
@@ -114,7 +114,7 @@ native/android/    CI WebView 套壳原生源码：MainActivity + DeviceAnchor�
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 105 例，覆盖十一处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、设备注册幂等/409 重签、X-Device-* 成对下发、分享码铸取/兑换）、`device/identity`（本地 UUID 生成与持久化、平台识别、OAID 归一、指纹派生、锚点恢复、重置）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍、非 HTTPS 地址拒收、单资源/总量上限——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 106 例，覆盖十一处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、设备注册幂等/409 重签、X-Device-* 成对下发、分享码铸取/兑换）、`device/identity`（本地 UUID 生成与持久化、平台识别、OAID 归一、指纹派生、锚点恢复、重置）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍、非 HTTPS 地址拒收、单资源/总量上限——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 

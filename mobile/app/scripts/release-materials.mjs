@@ -3,16 +3,22 @@
  * Builds a hot-update manifest for the app's updater (`src/update/updater.ts`):
  *
  *   pnpm release:materials --dir dist/build/h5 --version 1.0.1 \
- *     --base-url https://cdn.example.cn/ceobuddy/1.0.1 --out dist/update-1.0.1
+ *     --base-url https://cdn.example.cn/ceobuddy/1.0.1 --out dist/update-1.0.1 \
+ *     --exclude functions --exclude wrangler.toml
  *
  * Produces:
  *   <out>/version.json          { version, minVersion?, force?, changelog?, assets[{url,sha256}] }
  *   <out>/<source tree>         byte-for-byte mirror of --dir (index.html + assets/**), so the
  *                               absolute asset URLs land where index.html already points
  *
- * Host <out> on any static store (CDN / object storage / GitHub Pages), then point the app at
- * it with VITE_UPDATE_MANIFEST=<public URL>/version.json. The updater downloads each asset,
- * verifies the sha256, backs up the previous payload and applies the new one.
+ * `--exclude <prefix>` drops deployment-only files that happen to sit in the build tree
+ * (the Cloudflare Pages function / wrangler.toml emitted next to the H5 bundle) — they are
+ * not app payload and must not be downloaded as update assets.
+ *
+ * Host <out> on any static store (CDN / object storage / GitHub Pages). The app derives its
+ * manifest URL from the version by default (src/update/feed.ts); VITE_UPDATE_MANIFEST
+ * remains an explicit override. The updater downloads each asset, verifies the sha256, backs
+ * up the previous payload and applies the new one.
  */
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -31,8 +37,16 @@ const minVersion = arg("min-version", "");
 const force = arg("force", "") === "true";
 const changelog = arg("changelog", "");
 
+/** Repeatable path prefixes to keep out of the payload (deployment files in the build tree). */
+const excludes = [];
+for (let i = process.argv.indexOf("--exclude"); i !== -1; i = process.argv.indexOf("--exclude", i + 1)) {
+  const value = String(process.argv[i + 1] ?? "").replace(/\/+$/, "");
+  if (value && !value.startsWith("--")) excludes.push(value);
+}
+const isExcluded = (rel) => excludes.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`));
+
 if (!sourceDir || !version || !baseUrl) {
-  console.error("用法: pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀> [--out <目录>] [--min-version] [--force] [--changelog]");
+  console.error("用法: pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀> [--out <目录>] [--min-version] [--force] [--changelog] [--exclude <前缀>]");
   process.exit(2);
 }
 
@@ -46,10 +60,14 @@ async function walk(dir) {
   return found;
 }
 
-const files = (await walk(sourceDir)).sort();
+const allFiles = (await walk(sourceDir)).sort();
+const files = allFiles.filter((file) => !isExcluded(relative(sourceDir, file).split(sep).join("/")));
 if (files.length === 0) {
-  console.error(`目录为空: ${sourceDir}`);
+  console.error(`目录为空或全部被 --exclude 过滤: ${sourceDir}`);
   process.exit(2);
+}
+if (files.length !== allFiles.length) {
+  console.log(`已排除 ${allFiles.length - files.length} 个非应用负载文件（${excludes.join(", ")}）`);
 }
 
 // Clean first: a second run with new hashes must not leave the previous build's files behind

@@ -154,6 +154,17 @@ describe("原生锚点桥", () => {
     expect(JSON.parse(written)).toEqual({ device_id: identity.localId });
   });
 
+  it("首启探测后原生桥才注入也能被发现（不缓存失败结果）", async () => {
+    await ensureDeviceIdentity();
+    uniStub().storage.delete(LOCAL_KEY);
+    forgetDeviceIdentityCache();
+    installBridge('{"device_id":"55555555-5555-4555-8555-555555555555"}', () => {});
+
+    const restored = await ensureDeviceIdentity();
+    expect(restored.localId).toBe("55555555-5555-4555-8555-555555555555");
+    expect(restored.restoredFromAnchor).toBe(true);
+  });
+
   it("畸形 JSON、缺字段或非法 UUID 都按全新安装处理", async () => {
     installBridge("{not-json", () => {});
     const broken = await ensureDeviceIdentity();

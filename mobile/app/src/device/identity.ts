@@ -65,7 +65,7 @@ export interface IdentityOptions {
 
 let cached: DeviceIdentity | null = null;
 let explicitAnchor: SecureAnchor | null = null;
-let detectedAnchor: SecureAnchor | null | undefined;
+let detectedAnchor: SecureAnchor | null = null;
 
 function hasCryptoRandom(): boolean {
   return typeof globalThis.crypto !== "undefined" && !!globalThis.crypto.getRandomValues;
@@ -148,17 +148,15 @@ function bridgeAnchor(bridge: BridgeLike | undefined, label: string): SecureAnch
  * contract: `{"device_id":"<uuid>"}` on read, the same shape on write.
  */
 function detectAnchor(): SecureAnchor | null {
-  if (detectedAnchor !== undefined) return detectedAnchor;
-  if (explicitAnchor) {
-    detectedAnchor = explicitAnchor;
-    return detectedAnchor;
-  }
+  if (explicitAnchor) return explicitAnchor;
+  if (detectedAnchor) return detectedAnchor;
+  // A failed probe is not cached forever: a native adapter (or a test harness) may install
+  // itself slightly after the first launch hook.
   if (typeof window !== "undefined") {
     const w = window as unknown as { DeviceAnchor?: BridgeLike; KeychainBridge?: BridgeLike };
-    detectedAnchor = bridgeAnchor(w.DeviceAnchor, "android-media-store") ??
+    detectedAnchor =
+      bridgeAnchor(w.DeviceAnchor, "android-media-store") ??
       bridgeAnchor(w.KeychainBridge, "ios-keychain");
-  } else {
-    detectedAnchor = null;
   }
   return detectedAnchor;
 }
@@ -166,7 +164,7 @@ function detectAnchor(): SecureAnchor | null {
 /** Native adapters (iOS Keychain, a future Android UTS plugin) can register themselves here. */
 export function setSecureAnchor(anchor: SecureAnchor | null): void {
   explicitAnchor = anchor;
-  detectedAnchor = undefined;
+  detectedAnchor = null;
 }
 
 export function normalizeOaid(raw: string | null | undefined): string | null {

@@ -75,3 +75,10 @@ plugins/*/workbenches/*/ui/desk-kit.css
 
 # plugin test instance data (penguin-testing-electron)
 .data/
+
+# 原生客户端（Android）本机构建产物与本地工具链
+.toolchain/
+mobile/native/android/.gradle/
+mobile/native/android/build/
+mobile/native/android/app/build/
+mobile/native/android/local.properties

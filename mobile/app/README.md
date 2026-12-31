@@ -32,7 +32,7 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 | 热更源 | https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json |
 | ceoSaas API | https://ceobuddy-mobile.pages.dev/api（移动端同域 Pages Function → Service Binding，已验证） |
 
-发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（部署文件不进热更负载）；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 发应用。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
+发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（部署文件不进热更负载）；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile --branch main --commit-dirty=true` 发生产（必须 `--branch main`：Service Binding 只挂在生产环境，预览分支没有 `API`，`/api` 会 1101）。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
 
 ## 设备指纹与一机一码（卸载重装口径）
 

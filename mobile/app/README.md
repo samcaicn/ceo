@@ -32,13 +32,13 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 | 热更源 | https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json |
 | ceoSaas API | https://ceobuddy-mobile.pages.dev/api（移动端同域 Pages Function → Service Binding，已验证） |
 
-发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（部署文件不进热更负载）；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile --branch main --commit-dirty=true` 发生产（必须 `--branch main`：Service Binding 只挂在生产环境，预览分支没有 `API`，`/api` 会 1101）。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
+发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --out dist/update-feed/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（`--out` 必须以 `ceobuddy/<v>` 结尾：清单里的绝对 URL 要落在镜像树的同一前缀上，否则 `<feed>/<v>/version.json` 会 404；部署文件不进热更负载）；③ `wrangler pages deploy dist/update-feed --project-name ceobuddy-updates --branch main` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile --branch main --commit-dirty=true` 发生产（必须 `--branch main`：Service Binding 只挂在生产环境，预览分支没有 `API`，`/api` 会 1101）。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
 
 ## 设备指纹与一机一码（卸载重装口径）
 
-云端已上线 `POST /devices/register`（幂等，按指纹返回同一 `device_id`）。端上在启动时静默注册，之后把 `X-Device-Id` / `X-Device-Token` 成对带在需要设备身份的请求上；绑定/SSO 会把 `device_id` bake 进会话。设备令牌 30 天有效，端上每 7 天续签一次。完整强制规范（隐私红线、公式版本化、锚点协议、测试矩阵）见 [`../设备指纹开发规范_v1.md`](../设备指纹开发规范_v1.md)。
+云端已上线 `POST /devices/register`（幂等，按指纹返回同一 `device_id`）。端上在启动时静默注册，之后把 `X-Device-Id` / `X-Device-Token` 成对带在需要设备身份的请求上；绑定/SSO 会把 `device_id` bake 进会话。设备令牌 30 天有效，端上每 7 天续签一次。完整强制规范（隐私红线、摘要版本化、锚点协议、双端测试矩阵）见 [`../设备指纹开发规范_v2.md`](../设备指纹开发规范_v2.md)。
 
-**标识本身不含任何硬件身份**：本地生成随机 v4 UUID，上传的是 `sha256(应用盐 | 平台 | 稳定信号)`；不上传 IMEI、IMSI、MAC、ANDROID_ID、序列号、IDFA、IDFV 或生物信息。Android 可用时优先读取 **OAID**（MSA 匿名标识，用户可在系统设置重置），且只把它的一向哈希发给云；OAID 不可用时回退到本地 UUID。
+**标识本身不含任何硬件身份**：本地生成随机 v4 UUID，上传的是 `sha256(应用盐 | 平台 | 稳定信号)`；本端不上传 IMEI、IMSI、MAC、ANDROID_ID、序列号、IDFA、IDFV 或生物信息（跨端受限分量口径见规范 §3.2：`mobile-v2` 因第三方 SSO 协议保留最低权重的 SSAID 辅助分量）。Android 可用时优先读取 **OAID**（MSA 匿名标识，用户可在系统设置重置），且只把它的一向哈希发给云；OAID 不可用时回退到本地 UUID。
 
 | 平台 | 卸载重装后是否一致 | 机制 |
 |---|---|---|

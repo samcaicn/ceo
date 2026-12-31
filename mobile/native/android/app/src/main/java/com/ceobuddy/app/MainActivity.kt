@@ -1,8 +1,13 @@
 package com.ceobuddy.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.ceobuddy.app.databinding.ActivityMainBinding
@@ -21,6 +26,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (BuildConfig.DEBUG && savedInstanceState == null) showLastCrash()
 
         binding.bottomNav.setOnItemSelectedListener { item ->
             switchTab(item.itemId)
@@ -57,6 +63,29 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.nav_host, fragment)
             .commit()
+    }
+
+    /** 调试产物专用：展示上次未捕获异常堆栈（见 App.installCrashCapture），正式包不含。 */
+    private fun showLastCrash() {
+        val prefs = getSharedPreferences("ceobuddy_state", Context.MODE_PRIVATE)
+        val trace = prefs.getString("last_crash", null) ?: return
+        prefs.edit().remove("last_crash").apply()
+        val text = TextView(this).apply {
+            this.text = trace
+            setTextIsSelectable(true)
+            textSize = 12f
+            setPadding(48, 32, 48, 0)
+        }
+        val scroll = ScrollView(this).apply { addView(text) }
+        AlertDialog.Builder(this)
+            .setTitle("上次运行发生崩溃")
+            .setView(scroll)
+            .setPositiveButton("复制") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("crash", trace))
+            }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     companion object {

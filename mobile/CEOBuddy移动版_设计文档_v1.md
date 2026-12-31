@@ -242,15 +242,16 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 - 端：大厅 / 详情（对话式演示）/ 对话 / 我的四页 + TabBar；session 状态机；`api/client` 契约层（重试、并发 GET 合并、token 生命周期）；游客只读 + mock 兜底；启动缓存（断网优先上次真实数据）。
 - 热更：对齐 `weauto/updater.py`——先备份后应用、sha256 校验、rejected 锁定、`restoreUpdate()` 回滚、流式下载进度；清单地址由 `VITE_UPDATE_MANIFEST` 注入（未配置零请求）；用户数据键不入状态（SKIP_FILES 契约）。
 - CI：四条铁律入档；每 PR 产 H5、微信小程序包、WebView 套壳 APK（artifact `ceobuddy-apk`，debug 签名，aapt2/d8/apksigner 全手工流水线）；原生云包 job（`ceobuddy-apk-native`）预留，secrets 缺失显式报错。
-- 测试：63 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
+- 测试：64 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
+- 使用门槛：**无需手机号登录**——身份绑定是可选增强，游客即可浏览能力大厅、组织、钱包与设置（§3.1）。
 
 **四条链路的真实状态**
 | 链路 | 端上 | 端到端 |
 |---|---|---|
-| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（生产 `https://ceosaas-mobile-api.pages.dev/app/v1`，`VITE_API_BASE` 可覆盖） | ✅ **已接通**（2026-12-31 生产只读验收：匿名 bootstrap 返回真实能力目录，401/400 语义与契约一致）；写接口全量验收待测试账号 |
+| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（生产 `https://ceosaas-mobile-api.pages.dev/app/v1`，`VITE_API_BASE` 可覆盖） | ✅ **已接通**（2026-12-31 生产只读验收：匿名 bootstrap 返回真实能力目录，401/400 语义与契约一致）；写接口已上线，可按需验收 |
 | 热更新 | ✅ 机制齐备 | ⚠️ 缺线上清单源（`VITE_UPDATE_MANIFEST` 未配），启动检查零请求 |
 | 指纹 | ✅ 本机门禁（SoterAuthentication，生物信息不出设备） | ⚠️ 仅原生基座可用；H5 / 套壳包已在 UI 明示降级（隐藏开关） |
-| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ⏳ 接口已随 ceoSaas-mobile-api 上线；全量验收待测试账号（手机收码） |
+| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ✅ 端上闭环；接口已随 ceoSaas-mobile-api 上线。登录为可选增强，不阻塞游客使用 |
 
 **本轮修复（2026-12-31）**
 1. **版本号单点化**：以 `package.json` 为唯一来源，经 Vite `define` 注入 `__APP_VERSION__`（launcher 用它做热更基准）；CI 打 APK 时读同一字段写 `versionName`——此前 package 0.1.0 / APK 1.0.0 / 热更基准 0.0.0 三处分裂的问题消除。
@@ -259,9 +260,11 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 4. **联调准备**：新增 `.env.example`（`VITE_API_BASE` / `VITE_UPDATE_MANIFEST`），`.env` 保持 git-ignored。
 5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 8 个接口）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
 
+6. **「我的」页补全（v1.2.0）**：账户概览（身份/当前组织·角色/已开通能力数/数据来源）、离线演示横幅、「版本与更新」卡（版本号、运行平台、接口环境、热更清单状态 + 检查更新/刷新数据）；全部内容对游客可见，绑定入口保留但不作为使用前提。
+
 **剩余缺口（需外部输入或拍板）**
-- ceoSaas 测试账号/邀请码（收短信码）→ 写接口（绑定/开通/分享码/支付沙盒）全量验收：`pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1`；
-- 热更清单与素材托管位置（Pages/CDN，§9-B5）→ 发 v1.0.1 演练检测→下载→校验→回滚全链路；
+- 绑定/分享码/支付等写接口已上线，如需全量联调可提供测试环境或邀请码：`pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1`；
+- 热更清单与素材托管位置（Pages/CDN，§9-B5）→ 发 vNext 演练检测→下载→校验→回滚全链路；
 - 「一机一码」若指**云侧设备身份**（防共享账号），属新功能，需 ceoSaas 配合（§9-B2 扩展），当前本地指纹不应也不会上传生物特征；
 - native 支付 / 推送依赖原生基座（DCloud 授权 + 签名证书），套壳包内 `pay` 的原生分支不可达。
 

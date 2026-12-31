@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import TabBar, { type TabName } from "@/components/TabBar.vue";
 import { useSessionStore } from "@/store/session";
 import * as client from "@/api/client";
 import { rechargeAndPay } from "@/api/pay";
-import { isAppPlatform } from "@/api/platform";
+import { isAppPlatform, platformName } from "@/api/platform";
+import { runUpdateCheck } from "@/update";
 import type { PayChannel } from "@/types";
 
 const store = useSessionStore();
@@ -12,6 +13,17 @@ const state = store.state;
 // SoterAuthentication is a plus.* capability: it exists only in a native uni-app shell.
 // In H5 / the WebView APK the honest answer is to hide the switch and say why.
 const biometricsAvailable = isAppPlatform();
+
+// Everything here is readable without a token: identity is optional, while the catalog,
+// wallet and organizations come from the anonymous bootstrap (§3.1).
+const enabledCapabilities = computed(() => state.capabilities.filter((item) => item.enabled));
+const currentOrg = computed(() =>
+  state.organizations.find((org) => org.id === state.currentOrgId),
+);
+const appVersion = __APP_VERSION__;
+const updateConfigured = Boolean((import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim());
+const apiHost = client.API_BASE.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+const dataSource = computed(() => (state.offline ? "离线演示数据" : "云端实时数据"));
 
 const phone = ref("");
 const code = ref("");
@@ -143,6 +155,30 @@ async function pay(tier: { label: string; amountFen: number; gift: string }) {
   });
 }
 
+async function refresh() {
+  await store.bootstrap();
+  uni.showToast({ title: "已刷新为最新数据", icon: "none" });
+}
+
+/** Manual hot-update check (§5.4). The launch check is silent; this gives a visible answer,
+ * including the honest "no manifest configured yet". */
+async function checkUpdate() {
+  const outcome = await runUpdateCheck(appVersion);
+  if (!outcome) {
+    uni.showToast({ title: "未配置热更清单，当前为整包版本", icon: "none" });
+    return;
+  }
+  if (outcome.status === "updated") {
+    uni.showToast({ title: `已取到 v${outcome.version}，重启后生效`, icon: "none" });
+    return;
+  }
+  if (outcome.status === "rejected" || outcome.status === "failed") {
+    uni.showToast({ title: "检查更新失败，稍后再试", icon: "none" });
+    return;
+  }
+  uni.showToast({ title: `当前已是最新版本 v${outcome.version}`, icon: "none" });
+}
+
 function navigate(tab: TabName) {
   if (tab === "mine") return;
   uni.reLaunch({ url: `/pages/${tab}/index` });
@@ -158,6 +194,39 @@ function navigate(tab: TabName) {
         <text class="hint">{{
           state.phone ? "指纹解锁只开本地门锁" : "绑定后开通能力、加入组织、充值"
         }}</text>
+      </view>
+    </view>
+
+    <view v-if="state.bootstrapped && state.offline" class="banner">
+      离线示例：展示公开演示内容，联网后自动恢复真实数据
+    </view>
+
+    <!-- Guest-safe summary: identity is optional here, everything else comes from the
+         anonymous bootstrap and stays readable without a phone number. -->
+    <view class="card">
+      <text class="card-title">账户概览</text>
+      <view class="kv">
+        <text class="kv-key">身份</text>
+        <text class="kv-value">
+          {{ state.phone ? `已绑定 ${state.phone}` : "游客（无需登录，先看后用）" }}
+        </text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">当前组织</text>
+        <text class="kv-value">
+          {{ currentOrg ? `${currentOrg.name} · ${currentOrg.role}` : "未加入组织" }}
+        </text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">已开通能力</text>
+        <text class="kv-value">{{ enabledCapabilities.length }} / {{ state.capabilities.length }}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">数据来源</text>
+        <text class="kv-value">{{ dataSource }}</text>
+      </view>
+      <view v-if="enabledCapabilities.length" class="chips">
+        <text v-for="item in enabledCapabilities" :key="item.id" class="chip">{{ item.name }}</text>
       </view>
     </view>
 
@@ -220,6 +289,33 @@ function navigate(tab: TabName) {
           <text class="tier-label">{{ tier.label }}</text>
           <text class="tier-gift">{{ tier.gift }}</text>
         </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <text class="card-title">版本与更新</text>
+      <view class="kv">
+        <text class="kv-key">当前版本</text>
+        <text class="kv-value">v{{ appVersion }}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">运行平台</text>
+        <text class="kv-value">
+          {{ platformName() }}
+          <text v-if="!biometricsAvailable" class="hint">（无生物识别）</text>
+        </text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">接口环境</text>
+        <text class="kv-value">{{ apiHost }}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">热更清单</text>
+        <text class="kv-value">{{ updateConfigured ? "已配置" : "未配置（整包发布）" }}</text>
+      </view>
+      <view class="actions">
+        <button class="mini" @tap="checkUpdate">检查更新</button>
+        <button class="mini" @tap="refresh">刷新数据</button>
       </view>
     </view>
 
@@ -349,6 +445,62 @@ function navigate(tab: TabName) {
   color: #e5e7eb;
   font-size: 28rpx;
   line-height: 80rpx;
+}
+
+.banner {
+  margin-bottom: 24rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: rgb(251 191 36 / 12%);
+  font-size: 22rpx;
+  color: #fbbf24;
+}
+
+.kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24rpx;
+  padding: 16rpx 0;
+  border-top: 1rpx solid rgb(255 255 255 / 8%);
+  font-size: 26rpx;
+}
+
+.kv-key {
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.kv-value {
+  text-align: right;
+  color: #e5e7eb;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+
+.chip {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgb(96 165 250 / 16%);
+  font-size: 22rpx;
+  color: #93c5fd;
+}
+
+.actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.actions .mini {
+  flex: 1;
+  width: auto;
+  margin-bottom: 0;
 }
 
 .org-line {

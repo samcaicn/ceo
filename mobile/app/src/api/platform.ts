@@ -7,3 +7,8 @@
 export function isAppPlatform(): boolean {
   return (process.env.UNI_PLATFORM ?? "").startsWith("app");
 }
+
+/** Human-readable platform tag for the settings page ("h5" when the probe is absent, e.g. tests). */
+export function platformName(): string {
+  return process.env.UNI_PLATFORM || "h5";
+}

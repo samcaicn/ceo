@@ -252,3 +252,31 @@ jobs:
           path: /tmp/offline-project/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  # 纯原生客户端（mobile/native/android）：不依赖 H5/DCloud 离线打包授权，因此纳入同一 workflow，
+  # 每个 PR 都跑逻辑层单测 + debug APK（铁律 3：单测/构建全绿才算绿，产物可下载追责）。
+  # 说明：本 job 是新增通路，不改既有 H5/APK 规则；CI 文件顶部「改动需显式说明理由」在此备注。
+  native-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/native/android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK (platform 35, build-tools 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+      - name: Unit tests + debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-native-debug
+          path: mobile/native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -23,8 +23,9 @@ const pkg = require("./package.json") as { version: string };
 // 发布到 Cloudflare Pages（ceobuddy-mobile）时，随 H5 产物一并生成：
 //   functions/api/[[path]].js —— 同域 `/api/*` 经 Service Binding 转发到移动后端 Worker；
 //   wrangler.toml —— 声明 API binding（ceosaas-mobile-api）。
-// 这样 `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 一步即可保持
-// `https://ceobuddy-mobile.pages.dev/api` 可用，不需要手工维护第二份部署目录。
+// 这样在 `dist/build/h5` 目录内执行 `wrangler pages deploy . --project-name ceobuddy-mobile`
+// 即可保持 `https://ceobuddy-mobile.pages.dev/api` 可用，不需要手工维护第二份部署目录。
+// 注意 wrangler 只从**当前工作目录**解析 `./functions`：必须 cd 到本目录再 deploy，否则代理会静默丢失。
 const PAGES_API_PROXY = `// /api/* —— 移动端 H5 同域入口：经 Service Binding 转发到 ceosaas-mobile-api Worker。
 // 后端路由按 \`/api\` 前缀归一化（apps/mobile-api/src/types.ts），此处保留原路径即可。
 export async function onRequest({ request, env }) {

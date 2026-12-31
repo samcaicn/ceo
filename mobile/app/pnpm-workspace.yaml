@@ -1,0 +1,14 @@
+# This app is deliberately its own pnpm workspace, not a member of the monorepo at the
+# repository root: its dependency tree (uni-app, Vite, vitest) is unrelated, and joining the
+# root workspace would drag the server/desktop/plugin packages into its install and its CI.
+packages:
+  - .
+# pnpm 11 withholds build scripts by default; esbuild ships the binary Vite runs, and the
+# core-js packages' scripts are metadata-only. Nothing else here needs to execute at install.
+allowBuilds:
+  esbuild: true
+  core-js: true
+  core-js-pure: true
+  # Optional file-watching binding for sass; without the allowance pnpm fails its dependency
+  # status check and the uni CLI aborts before compiling.
+  '@parcel/watcher': true

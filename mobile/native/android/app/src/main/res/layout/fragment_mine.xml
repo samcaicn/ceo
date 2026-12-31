@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/mine_title"
+            android:textColor="@color/text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/identity_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/guest"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <!-- 账号与身份 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_section_account" />
+
+                <TextView style="@style/FieldLabel" android:text="@string/org_switch" />
+                <Spinner
+                    android:id="@+id/org_spinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_input" />
+
+                <TextView style="@style/FieldLabel" android:text="@string/mine_bind_phone" />
+                <TextView style="@style/BodyText" android:text="@string/mine_bind_hint" />
+
+                <EditText
+                    android:id="@+id/phone_input"
+                    style="@style/InputField"
+                    android:hint="@string/mine_phone_hint"
+                    android:inputType="phone"
+                    android:maxLines="1" />
+
+                <EditText
+                    android:id="@+id/code_input"
+                    style="@style/InputField"
+                    android:hint="@string/mine_code_hint"
+                    android:inputType="number"
+                    android:maxLength="6"
+                    android:maxLines="1" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/bind_button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mine_bind_action" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/sso_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/mine_sso_wechat" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 组织与加入 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_join_code" />
+
+                <TextView style="@style/FieldLabel" android:text="@string/mine_share_code" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/share_code_value"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/cyan"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/share_generate"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:text="@string/mine_share_generate" />
+
+                    <ImageButton
+                        android:id="@+id/share_copy"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/mine_share_copy"
+                        android:src="@drawable/ic_copy" />
+                </LinearLayout>
+
+                <TextView style="@style/FieldLabel" android:text="@string/mine_join_code" />
+                <TextView style="@style/BodyText" android:text="@string/mine_join_hint" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/join_code_input"
+                        style="@style/InputField"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:hint="@string/mine_join_hint"
+                        android:inputType="number"
+                        android:maxLength="8"
+                        android:maxLines="1" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/join_button"
+                        android:layout_width="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/mine_join_action" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 钱包 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_section_wallet" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/wallet_balance"
+                        style="@style/WalletValue"
+                        android:layout_width="0dp"
+                        android:layout_weight="1" />
+                    <TextView
+                        android:id="@+id/wallet_today"
+                        style="@style/WalletValue"
+                        android:layout_width="0dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <EditText
+                    android:id="@+id/amount_input"
+                    style="@style/InputField"
+                    android:hint="@string/mine_recharge"
+                    android:inputType="number"
+                    android:maxLines="1" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/channel_wxpay"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mine_channel_wxpay" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/channel_alipay"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/mine_channel_alipay" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/recharge_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mine_recharge" />
+
+                <TextView
+                    android:id="@+id/order_info"
+                    style="@style/BodyText"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/order_status_button"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mine_order_status"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/order_result"
+                    style="@style/BodyText"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 本机内容 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_section_local" />
+                <TextView
+                    android:id="@+id/favorites_value"
+                    style="@style/BodyText" />
+                <TextView
+                    android:id="@+id/recent_value"
+                    style="@style/BodyText" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/clear_local_button"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mine_clear_local" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 版本与环境 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_section_env" />
+                <TextView
+                    android:id="@+id/version_value"
+                    style="@style/BodyText" />
+                <TextView
+                    android:id="@+id/api_env_value"
+                    style="@style/BodyText" />
+                <TextView
+                    android:id="@+id/device_value"
+                    style="@style/BodyText" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
+</androidx.core.widget.NestedScrollView>

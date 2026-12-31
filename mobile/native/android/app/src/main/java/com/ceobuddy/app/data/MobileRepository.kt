@@ -1,0 +1,220 @@
+package com.ceobuddy.app.data
+
+import android.content.Context
+import com.ceobuddy.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * 移动端用户面仓库：设备身份注册、启动数据、绑定/组织/能力/支付。
+ * 网络异常时 bootstrap 回落到内置演示目录，保证大厅可逛（与 H5 端一致）。
+ */
+class MobileRepository(context: Context) {
+
+    sealed interface Outcome<out T> {
+        data class Ok<T>(val value: T) : Outcome<T>
+        data class Err(val code: Int, val message: String) : Outcome<Nothing>
+    }
+
+    data class BootstrapResult(val payload: BootstrapPayload, val offline: Boolean)
+
+    private val appContext = context.applicationContext
+    private val store = SessionStore(appContext)
+    private val api = ApiClient(appContext, store)
+
+    init {
+        api.onUnauthorized = { store.clearSession() }
+    }
+
+    val isLoggedIn: Boolean get() = store.isLoggedIn
+
+    // ---- R0 设备身份 ----
+
+    suspend fun ensureDevice(): Outcome<Unit> = withContext(Dispatchers.IO) {
+        val fp = DeviceIdentity.ensure(appContext)
+        val base = jsonBody(
+            "fingerprint" to fp.fingerprint,
+            "platform" to fp.platform,
+            "model" to fp.model,
+        )
+        val storedDeviceId = store.deviceId
+        val body = if (storedDeviceId.isNullOrBlank()) base else JSONObject(base.toString()).put("device_id", storedDeviceId)
+        when (val r = api.post(ApiPaths.REGISTER_DEVICE, body)) {
+            is ApiClient.Result.Success -> {
+                val obj = r.body ?: JSONObject()
+                val deviceId = obj.optString("device_id")
+                val deviceToken = obj.optString("device_token")
+                if (deviceId.isBlank() || deviceToken.isBlank()) {
+                    return@withContext Outcome.Err(r.code, "设备登记响应不完整")
+                }
+                store.deviceId = deviceId
+                store.deviceToken = deviceToken
+                store.fingerprint = fp.fingerprint
+                Outcome.Ok(Unit)
+            }
+            is ApiClient.Result.Failure -> {
+                if (r.code == 409 && !storedDeviceId.isNullOrBlank()) {
+                    // 设备标识冲突：清掉本地 id/token 后按指纹重签，由云端恢复原记录。
+                    store.deviceId = null
+                    store.deviceToken = null
+                    ensureDevice()
+                } else {
+                    Outcome.Err(r.code, r.message)
+                }
+            }
+        }
+    }
+
+    // ---- R1 启动数据 ----
+
+    suspend fun bootstrap(): BootstrapResult = withContext(Dispatchers.IO) {
+        when (val r = api.get(ApiPaths.BOOTSTRAP)) {
+            is ApiClient.Result.Success -> {
+                val payload = r.body?.let(PayloadParser::bootstrap) ?: demoCatalog()
+                BootstrapResult(payload, offline = false)
+            }
+            is ApiClient.Result.Failure ->
+                if (r.code == ApiClient.NETWORK_ERROR) {
+                    BootstrapResult(demoCatalog(), offline = true)
+                } else {
+                    // 401 等错误不回退游客视图（与契约一致）；界面提示后引导重新绑定。
+                    throw IllegalStateException(r.message)
+                }
+        }
+    }
+
+    // ---- R2 / R3 身份 ----
+
+    suspend fun bind(phone: String, code: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        when (val r = api.post(ApiPaths.BIND, jsonBody("phone" to phone, "code" to code))) {
+            is ApiClient.Result.Success -> {
+                val token = r.body?.optString("token").orEmpty()
+                if (token.isBlank()) return@withContext Outcome.Err(r.code, "绑定响应不完整")
+                store.token = token
+                Outcome.Ok(Unit)
+            }
+            is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+        }
+    }
+
+    suspend fun sso(provider: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        when (val r = api.post(ApiPaths.SSO, jsonBody("provider" to provider))) {
+            is ApiClient.Result.Success -> {
+                val token = r.body?.optString("token").orEmpty()
+                if (token.isBlank()) return@withContext Outcome.Err(r.code, "登录响应不完整")
+                store.token = token
+                Outcome.Ok(Unit)
+            }
+            is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+        }
+    }
+
+    // ---- R4 / R5 分享码与组织 ----
+
+    suspend fun generateShareCode(): Outcome<String> = withContext(Dispatchers.IO) {
+        when (val r = api.post(ApiPaths.BINDING_CODES)) {
+            is ApiClient.Result.Success ->
+                Outcome.Ok(r.body?.optString("code")?.takeIf { it.isNotBlank() }
+                    ?: return@withContext Outcome.Err(r.code, "铸码响应不完整"))
+            is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+        }
+    }
+
+    suspend fun joinOrganization(code: String): Outcome<List<Organization>> =
+        withContext(Dispatchers.IO) {
+            when (val r = api.post(ApiPaths.JOIN, jsonBody("code" to code))) {
+                is ApiClient.Result.Success -> {
+                    val arr = r.body?.optJSONArray("organizations")
+                    val orgs = buildList {
+                        for (i in 0 until (arr?.length() ?: 0)) {
+                            val o = arr!!.optJSONObject(i) ?: continue
+                            add(
+                                Organization(
+                                    id = o.optString("id"),
+                                    name = o.optString("name"),
+                                    role = o.optString("role"),
+                                    status = o.optString("status"),
+                                ),
+                            )
+                        }
+                    }
+                    Outcome.Ok(orgs)
+                }
+                is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+            }
+        }
+
+    // ---- R6 开通 / 关闭能力 ----
+
+    suspend fun setCapabilityEnabled(capabilityId: String, enabled: Boolean): Outcome<Unit> =
+        withContext(Dispatchers.IO) {
+            when (
+                val r = api.post(
+                    ApiPaths.TENANT_CAPABILITIES,
+                    jsonBody("capability_id" to capabilityId, "enabled" to enabled),
+                )
+            ) {
+                is ApiClient.Result.Success -> Outcome.Ok(Unit)
+                is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+            }
+        }
+
+    // ---- R7 / R8 支付 ----
+
+    suspend fun recharge(amountFen: Int, channel: String): Outcome<RechargeOrder> =
+        withContext(Dispatchers.IO) {
+            when (
+                val r = api.post(
+                    ApiPaths.RECHARGE,
+                    jsonBody("amount_fen" to amountFen, "channel" to channel),
+                )
+            ) {
+                is ApiClient.Result.Success -> {
+                    val orderNo = r.body?.optString("order_no").orEmpty()
+                    if (orderNo.isBlank()) {
+                        return@withContext Outcome.Err(r.code, "下单响应不完整")
+                    }
+                    Outcome.Ok(RechargeOrder(orderNo, r.body?.optString("code_url").orEmpty()))
+                }
+                is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+            }
+        }
+
+    suspend fun orderStatus(orderNo: String): Outcome<Boolean> = withContext(Dispatchers.IO) {
+        when (val r = api.get(ApiPaths.order(orderNo))) {
+            is ApiClient.Result.Success -> Outcome.Ok(r.body?.optBoolean("paid") ?: false)
+            is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+        }
+    }
+
+    // ---- 本机内容 ----
+
+    fun favorites(): List<String> = store.favorites()
+
+    fun toggleFavorite(capabilityId: String): Boolean = store.toggleFavorite(capabilityId)
+
+    fun recent(): List<SessionStore.RecentItem> = store.recent()
+
+    fun pushRecent(id: String, name: String) = store.pushRecent(id, name)
+
+    fun clearLocalContent() = store.clearLocalContent()
+
+    fun threads(): MutableMap<String, MutableList<SessionStore.LocalMessage>> = store.threads()
+
+    fun saveThread(capabilityId: String, messages: List<SessionStore.LocalMessage>) =
+        store.saveThread(capabilityId, messages)
+
+    fun logout() = store.clearSession()
+
+    fun apiBase(): String = BuildConfig.API_BASE
+
+    // ---- 演示回落 ----
+
+    private fun demoCatalog(): BootstrapPayload {
+        val text = appContext.assets.open("demo_catalog.json").bufferedReader().use { it.readText() }
+        return PayloadParser.bootstrap(JSONObject(text))
+    }
+
+    data class RechargeOrder(val orderNo: String, val codeUrl: String)
+}

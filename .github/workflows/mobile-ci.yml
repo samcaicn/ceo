@@ -117,6 +117,9 @@ jobs:
           rm -rf /tmp/apkbuild
           mkdir -p /tmp/apkbuild/assets/www /tmp/apkbuild/res/layout /tmp/apkbuild/java/com/ceobuddy /tmp/apkbuild/gen /tmp/apkbuild/classes
           cp -r "$GITHUB_WORKSPACE/mobile/app/dist/build/h5/." /tmp/apkbuild/assets/www/
+          # functions/ 与 wrangler.toml 是 Pages 部署专用（同域 /api 代理与服务绑定声明），
+          # 不是 WebView 负载：既不该进 APK，也不该进热更素材（见 release:materials --exclude）。
+          rm -rf /tmp/apkbuild/assets/www/functions /tmp/apkbuild/assets/www/wrangler.toml
           # file:// 下必须用相对路径引用资源
           sed -i 's#\(src\|href\)="/assets/#\1="./assets/#g' /tmp/apkbuild/assets/www/index.html
           cd /tmp/apkbuild

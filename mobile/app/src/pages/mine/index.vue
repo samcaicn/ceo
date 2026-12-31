@@ -3,6 +3,12 @@ import { computed, ref } from "vue";
 import TabBar, { type TabName } from "@/components/TabBar.vue";
 import { useSessionStore } from "@/store/session";
 import * as client from "@/api/client";
+import {
+  clearRequestLog,
+  formatRequestLog,
+  getRequestLog,
+  subscribeRequestLog,
+} from "@/api/requestLog";
 import { rechargeAndPay } from "@/api/pay";
 import { isAppPlatform, platformName } from "@/api/platform";
 import { manifestUrl, runUpdateCheck } from "@/update";
@@ -19,6 +25,39 @@ import type { PayChannel } from "@/types";
 
 const store = useSessionStore();
 const state = store.state;
+
+// 开发阶段接口请求采集（仅 dev 构建显示；生产不展示、不收集）。
+const isDevBuild = Boolean(import.meta.env.DEV);
+const devLogOpen = ref(false);
+const devLogText = ref("");
+let stopRequestLogSubscription: (() => void) | null = null;
+
+function openDevLog() {
+  devLogText.value = formatRequestLog(getRequestLog());
+  devLogOpen.value = true;
+  // 打开期间新请求实时追加；关闭时退订，避免面板长期持有回调。
+  stopRequestLogSubscription = subscribeRequestLog((entries) => {
+    devLogText.value = formatRequestLog(entries);
+  });
+}
+
+function closeDevLog() {
+  devLogOpen.value = false;
+  stopRequestLogSubscription?.();
+  stopRequestLogSubscription = null;
+}
+
+async function copyDevLog() {
+  uni.setClipboardData({ data: devLogText.value || "暂无接口请求" });
+  uni.showToast({ title: "请求记录已复制", icon: "none" });
+}
+
+function clearDevLog() {
+  clearRequestLog();
+  devLogText.value = "";
+  uni.showToast({ title: "请求记录已清空", icon: "none" });
+}
+
 // SoterAuthentication is a plus.* capability: it exists only in a native uni-app shell.
 // In H5 / the WebView APK the honest answer is to hide the switch and say why.
 const biometricsAvailable = isAppPlatform();
@@ -26,9 +65,7 @@ const biometricsAvailable = isAppPlatform();
 // Everything here is readable without a token: identity is optional, while the catalog,
 // wallet and organizations come from the anonymous bootstrap (§3.1).
 const enabledCapabilities = computed(() => state.capabilities.filter((item) => item.enabled));
-const currentOrg = computed(() =>
-  state.organizations.find((org) => org.id === state.currentOrgId),
-);
+const currentOrg = computed(() => state.organizations.find((org) => org.id === state.currentOrgId));
 const appVersion = __APP_VERSION__;
 // 手机号 / 短信绑定入口暂时下线：保留实现与单测，便于后续恢复；SSO 登录不受影响。
 const phoneBindingEnabled = false;
@@ -273,7 +310,9 @@ function navigate(tab: TabName) {
       </view>
       <view class="kv">
         <text class="kv-key">已开通能力</text>
-        <text class="kv-value">{{ enabledCapabilities.length }} / {{ state.capabilities.length }}</text>
+        <text class="kv-value"
+          >{{ enabledCapabilities.length }} / {{ state.capabilities.length }}</text
+        >
       </view>
       <view class="kv">
         <text class="kv-key">数据来源</text>
@@ -291,7 +330,9 @@ function navigate(tab: TabName) {
         <text class="line-name">{{ favoriteName(id) }}</text>
         <text class="line-action" @tap.stop="removeFavorite(id)">✕</text>
       </view>
-      <text v-if="!favorites.length" class="hint">还没有收藏。到能力详情页点「☆ 收藏」，常用能力会收在这里。</text>
+      <text v-if="!favorites.length" class="hint"
+        >还没有收藏。到能力详情页点「☆ 收藏」，常用能力会收在这里。</text
+      >
     </view>
 
     <view v-if="recent.length" class="card">
@@ -398,6 +439,23 @@ function navigate(tab: TabName) {
       <view class="actions">
         <button class="mini" @tap="checkUpdate">检查更新</button>
         <button class="mini" @tap="refresh">刷新数据</button>
+        <button v-if="isDevBuild" class="mini" @tap="openDevLog">接口请求</button>
+      </view>
+    </view>
+
+    <!-- 开发阶段请求采集面板：自动收集 sendOnce 的每个调用；生产构建不渲染。 -->
+    <view v-if="devLogOpen" class="dev-mask" @tap="closeDevLog">
+      <view class="dev-panel" @tap.stop>
+        <text class="card-title">接口请求记录</text>
+        <text class="hint">仅开发构建展示；最多 200 条，不含请求体、鉴权头与令牌。</text>
+        <scroll-view class="dev-log" scroll-y>
+          <text class="dev-line">{{ devLogText || "暂无接口请求" }}</text>
+        </scroll-view>
+        <view class="actions">
+          <button class="mini" @tap="copyDevLog">复制</button>
+          <button class="mini" @tap="clearDevLog">清空</button>
+          <button class="mini" @tap="closeDevLog">关闭</button>
+        </view>
       </view>
     </view>
 
@@ -703,5 +761,39 @@ function navigate(tab: TabName) {
   color: #fca5a5;
   font-size: 28rpx;
   line-height: 80rpx;
+}
+
+.dev-mask {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 60%);
+}
+
+.dev-panel {
+  width: 100%;
+  max-height: 72vh;
+  padding: 28rpx;
+  border-radius: 20rpx 20rpx 0 0;
+  background: #15181f;
+}
+
+.dev-log {
+  height: 48vh;
+  margin: 16rpx 0;
+  padding: 20rpx;
+  border-radius: 12rpx;
+  background: rgb(255 255 255 / 6%);
+}
+
+.dev-line {
+  display: block;
+  font-family: monospace;
+  font-size: 20rpx;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #cbd5e1;
 }
 </style>

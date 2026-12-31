@@ -36,7 +36,7 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 
 ## 设备指纹与一机一码（卸载重装口径）
 
-云端已上线 `POST /devices/register`（幂等，按指纹返回同一 `device_id`）。端上在启动时静默注册，之后把 `X-Device-Id` / `X-Device-Token` 成对带在需要设备身份的请求上；绑定/SSO 会把 `device_id` bake 进会话。设备令牌 30 天有效，端上每 7 天续签一次。
+云端已上线 `POST /devices/register`（幂等，按指纹返回同一 `device_id`）。端上在启动时静默注册，之后把 `X-Device-Id` / `X-Device-Token` 成对带在需要设备身份的请求上；绑定/SSO 会把 `device_id` bake 进会话。设备令牌 30 天有效，端上每 7 天续签一次。完整强制规范（隐私红线、公式版本化、锚点协议、测试矩阵）见 [`../设备指纹开发规范_v1.md`](../设备指纹开发规范_v1.md)。
 
 **标识本身不含任何硬件身份**：本地生成随机 v4 UUID，上传的是 `sha256(应用盐 | 平台 | 稳定信号)`；不上传 IMEI、IMSI、MAC、ANDROID_ID、序列号、IDFA、IDFV 或生物信息。Android 可用时优先读取 **OAID**（MSA 匿名标识，用户可在系统设置重置），且只把它的一向哈希发给云；OAID 不可用时回退到本地 UUID。
 
@@ -48,6 +48,18 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 | H5 / 微信小程序 | 按浏览器/微信存储 | 无“卸载”语义；同一浏览器/storage 不变即一致，清理站点数据或无痕模式会视为新设备。 |
 
 隐私边界：OAID 原文不落盘（读取后立即参与哈希）、不上传；应用盐只是本地常量，用于避免与其它 App 的指纹碰撞，不是保密密钥。锚点文件只含一个 UUID，不含账号、token 或业务数据。
+
+## 开发阶段接口请求采集
+
+开发构建自动记录 App 实际发出的每个接口调用，用于联调与需求核对；生产构建不展示入口、不收集。
+
+- 开启：`pnpm dev:h5` / `pnpm dev:mp-weixin` 等 dev 服务自动开启；也可用 `VITE_REQUEST_LOG=1` 强制开启、`=0` 强制关闭。
+- 查看：「我的」→「版本与更新」→「接口请求」（仅 dev 构建显示）。
+- 内容：方法、路径、状态码、耗时、错误文案；环形缓冲最多 200 条，支持复制与清空。
+- 持续监测：冷启动自动恢复最近 200 条（`ceobuddy.dev.request-log`），重启不丢线索；损坏条目自动过滤。
+- 隐私：不记录请求体、Authorization、设备令牌或任何 token。
+
+实现：`src/api/requestLog.ts`（采集/格式化）+ `api/client.ts` 的 `sendOnce` 埋点 + `pages/mine/index.vue` 面板。
 
 ## 联调环境（.env）
 
@@ -97,6 +109,7 @@ src/
   api/platform.ts  运行时平台判断（App / H5 / 小程序），供支付分支与测试替换
   api/pay.ts       native 支付（code_url → 微信/支付宝收银台，服务端回调为准）
   api/mock.ts      公开只读兜底数据（离线/未连通时游客仍可逛）
+  api/requestLog.ts 开发阶段接口请求采集（dev 自动开启；不含 body/token）
   device/           identity.ts（本地 UUID/OAID/指纹/锚点协议）+ sha256.ts + 单测
   store/session.ts 唯一前端状态；游客会话可读，动作需 token
   components/      CapabilityCard / TabBar / MarkdownText + markdown.ts（行内解析纯函数）
@@ -114,7 +127,7 @@ native/android/    CI WebView 套壳原生源码：MainActivity + DeviceAnchor�
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 106 例，覆盖十一处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、设备注册幂等/409 重签、X-Device-* 成对下发、分享码铸取/兑换）、`device/identity`（本地 UUID 生成与持久化、平台识别、OAID 归一、指纹派生、锚点恢复、重置）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍、非 HTTPS 地址拒收、单资源/总量上限——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 112 例，覆盖十二处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、设备注册幂等/409 重签、X-Device-* 成对下发、分享码铸取/兑换）、`device/identity`（本地 UUID 生成与持久化、平台识别、OAID 归一、指纹派生、原生桥自动探测/写回/晚注入、畸形锚点降级、重置）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`api/requestLog`（开始/结束回填、401/网络失败文案、未启用不落记录、200 条环形缓冲与订阅、冷启动持久化恢复与损坏过滤）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍、非 HTTPS 地址拒收、单资源/总量上限——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 

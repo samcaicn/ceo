@@ -1,4 +1,10 @@
-import { ensureDeviceIdentity, fingerprintOf, resolveStableSignal, type DevicePlatform } from "@/device/identity";
+import {
+  ensureDeviceIdentity,
+  fingerprintOf,
+  resolveStableSignal,
+  type DevicePlatform,
+} from "@/device/identity";
+import { finishRequestLog, startRequestLog } from "@/api/requestLog";
 import type { BootstrapPayload, PayChannel, RechargeResult } from "@/types";
 
 /**
@@ -134,14 +140,18 @@ function requestHeaders(path: string, token: string): Record<string, string> {
 }
 
 function sendOnce<T>(path: string, options: RequestOptions, token: string): Promise<T> {
+  const method = options.method ?? "GET";
+  const logSeq = startRequestLog(method, path);
+  const startedAt = Date.now();
   return new Promise<T>((resolve, reject) => {
     uni.request({
       url: `${API_BASE}${path}`,
-      method: options.method ?? "GET",
+      method,
       data: options.data,
       timeout: 15000,
       header: requestHeaders(path, token),
       success: (res) => {
+        finishRequestLog(logSeq, res.statusCode, Date.now() - startedAt);
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data as T);
           return;
@@ -150,16 +160,22 @@ function sendOnce<T>(path: string, options: RequestOptions, token: string): Prom
           // The server states why the session ended ("登录已过期，请重新绑定"); keep its
           // wording when present and fall back to ours otherwise.
           const message = (res.data as { message?: unknown } | undefined)?.message;
+          const text = typeof message === "string" ? message : "登录已过期，请到「我的」重新绑定";
+          finishRequestLog(logSeq, 401, Date.now() - startedAt, text);
           storage.clearToken();
-          reject(
-            new ApiError(401, typeof message === "string" ? message : "登录已过期，请到「我的」重新绑定"),
-          );
+          reject(new ApiError(401, text));
           return;
         }
         const payload = res.data as { message?: string } | undefined;
-        reject(new ApiError(res.statusCode, payload?.message || `请求失败（${res.statusCode}）`));
+        const message = payload?.message || `请求失败（${res.statusCode}）`;
+        finishRequestLog(logSeq, res.statusCode, Date.now() - startedAt, message);
+        reject(new ApiError(res.statusCode, message));
       },
-      fail: () => reject(new NetworkError()),
+      fail: () => {
+        const message = "网络异常，请稍后重试";
+        finishRequestLog(logSeq, null, Date.now() - startedAt, message);
+        reject(new NetworkError());
+      },
     });
   });
 }
@@ -264,13 +280,22 @@ async function registerDeviceOnce(force: boolean): Promise<DeviceRegistration> {
   const now = Date.now();
   const storedId = storage.getDeviceId();
   const storedToken = storage.getDeviceToken();
-  if (!force && storedId && storedToken && now - storage.getDeviceRegisteredAt() < DEVICE_TOKEN_REFRESH_MS) {
+  if (
+    !force &&
+    storedId &&
+    storedToken &&
+    now - storage.getDeviceRegisteredAt() < DEVICE_TOKEN_REFRESH_MS
+  ) {
     return { deviceId: storedId, deviceToken: storedToken, created: false };
   }
 
   const identity = await ensureDeviceIdentity();
   const stableSignal = await resolveStableSignal();
-  const fingerprint = fingerprintOf(identity.localId, identity.platform as DevicePlatform, stableSignal);
+  const fingerprint = fingerprintOf(
+    identity.localId,
+    identity.platform as DevicePlatform,
+    stableSignal,
+  );
   const body: Record<string, unknown> = { fingerprint, platform: identity.platform };
   const model = deviceModel();
   if (model) body.model = model;

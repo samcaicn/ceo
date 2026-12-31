@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import * as client from "@/api/client";
+import { clearRequestLog, getRequestLog, setRequestLogEnabled } from "@/api/requestLog";
 import { forgetDeviceIdentityCache, setSecureAnchor } from "@/device/identity";
-import { lastRequest, primeDeviceCredentials, resetUniStub, routeRequests, uniStub } from "@/test/helpers";
+import {
+  lastRequest,
+  primeDeviceCredentials,
+  resetUniStub,
+  routeRequests,
+  uniStub,
+} from "@/test/helpers";
 import type { RequestOptionsLike } from "@/test/helpers";
 
 describe("client storage", () => {
@@ -92,7 +99,9 @@ describe("client request", () => {
       { url: "/tenant_capabilities", status: 401, data: { message: "登录已过期，请重新绑定" } },
     ]);
 
-    await expect(client.enableCapability("marketing", true)).rejects.toThrow("登录已过期，请重新绑定");
+    await expect(client.enableCapability("marketing", true)).rejects.toThrow(
+      "登录已过期，请重新绑定",
+    );
     expect(client.storage.getToken()).toBe("");
   });
 
@@ -104,6 +113,26 @@ describe("client request", () => {
   it("网络失败（无响应）归一化为网络异常", async () => {
     routeRequests([{ url: "/mobile/bootstrap", fail: true }]);
     await expect(client.fetchBootstrap()).rejects.toThrow("网络异常");
+  });
+
+  it("开发采集开启时自动记录请求结果（不含凭据）", async () => {
+    setRequestLogEnabled(true);
+    clearRequestLog();
+    routeRequests([
+      { url: "/tenant_capabilities", status: 401, data: { message: "登录已过期，请重新绑定" } },
+    ]);
+    client.storage.setToken("secret-token");
+
+    await expect(client.enableCapability("marketing", true)).rejects.toThrow("登录已过期");
+
+    const [entry] = getRequestLog();
+    expect(entry).toMatchObject({
+      method: "POST",
+      path: "/tenant_capabilities",
+      status: 401,
+      error: "登录已过期，请重新绑定",
+    });
+    clearRequestLog();
   });
 
   it("传输失败时按 retry 自动重试，重试成功则正常返回", async () => {
@@ -199,7 +228,10 @@ describe("设备身份注册（R0）", () => {
 
   it("启动注册：POST /devices/register，云端 device_id/token 落盘", async () => {
     routeRequests([
-      { url: "/devices/register", data: { device_id: "dev_cloud", device_token: "mbd1.x", created: true } },
+      {
+        url: "/devices/register",
+        data: { device_id: "dev_cloud", device_token: "mbd1.x", created: true },
+      },
     ]);
 
     const result = await client.ensureDeviceRegistration();
@@ -248,7 +280,10 @@ describe("设备身份注册（R0）", () => {
 
   it("绑定请求即使无 token 也先注册并携带设备头", async () => {
     routeRequests([
-      { url: "/devices/register", data: { device_id: "dev_bind", device_token: "mbd1.bind", created: true } },
+      {
+        url: "/devices/register",
+        data: { device_id: "dev_bind", device_token: "mbd1.bind", created: true },
+      },
       { url: "/auth/bind", data: { token: "tok-new" } },
     ]);
 

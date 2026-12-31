@@ -61,6 +61,17 @@
     <string name="mine_recent">最近使用</string>
     <string name="mine_clear_local">清空本机内容</string>
     <string name="mine_version">版本</string>
+    <string name="mine_check_update">检查更新</string>
+    <string name="mine_update_source">热更源</string>
+    <string name="update_found_title">发现新版本</string>
+    <string name="update_found_body">当前 %1$s → %2$s\n\n%3$s</string>
+    <string name="update_action_download">下载并安装</string>
+    <string name="update_action_later">稍后</string>
+    <string name="update_state_current">已是最新</string>
+    <string name="update_state_checking">正在检查…</string>
+    <string name="update_state_downloading">正在下载…</string>
+    <string name="update_need_install_permission">请在系统设置里授予「安装未知应用」后重试</string>
+    <string name="update_failed">更新失败：%1$s</string>
     <string name="mine_api_env">接口环境</string>
     <string name="org_switch">当前组织</string>
     <string name="role_owner">owner</string>

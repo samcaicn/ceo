@@ -258,6 +258,16 @@
                 <TextView
                     android:id="@+id/device_value"
                     style="@style/BodyText" />
+                <TextView
+                    android:id="@+id/update_status"
+                    style="@style/BodyText"
+                    android:text="@string/update_state_current" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/update_button"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mine_check_update" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

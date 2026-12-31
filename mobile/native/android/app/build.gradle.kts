@@ -69,8 +69,14 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil:2.6.0")
+    // 热更 feed 的 Ed25519 验签（mobile/hotupdate/README.md §3）。
+    // 用 BouncyCastle 而不是手写椭圆曲线算法：验签错一次就是「恶意包当官方包下」，
+    // 值得为它引一个成熟库；只用 rfc8032 的静态方法，R8 会把其余部分裁掉。
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 
     testImplementation("junit:junit:4.13.2")
     // 本机单测跑真实 org.json（android.jar 自带的是抛 Stub 的空实现）
     testImplementation("org.json:json:20240303")
+    // 验签单测需要真库：android.jar 里的 BC 也是 Stub
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 }

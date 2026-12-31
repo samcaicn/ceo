@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Local stand-in for the ceoSaas user surface (`/api/*`), so the app can be exercised
+ * Local stand-in for the ceoSaas user surface (`/mobile/api/*`, normalised to local `/api`
+ * routes), so the app can be exercised
  * end-to-end before the real API exists. It implements the contract in
  * `mobile/ceoSaas接口需求_v1.md` — nothing here is a proposal, it mirrors what the client
  * already calls (api/client.ts). Point the app at it with:
  *
- *   VITE_API_BASE=http://127.0.0.1:8787/api  pnpm dev:h5
+ *   VITE_API_BASE=http://127.0.0.1:8787/mobile/api  pnpm dev:h5
  *
  * Auth model: `/mobile/bootstrap` is anonymously readable; every other endpoint requires
  * `Authorization: Bearer <token>` minted by /auth/bind or /auth/sso, and answers 401
@@ -79,7 +80,8 @@ function hasToken(req) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
-  const path = url.pathname.replace(/\/$/, "");
+  // 对外统一入口 /mobile/api/*，兼容旧入口 /api/*：两者都归一化到本伪后端的 /api 路由。
+  const path = url.pathname.replace(/^\/mobile(?=\/api(?:\/|$))/, "").replace(/\/$/, "");
   const method = req.method ?? "GET";
   try {
     if (path === "/api/mobile/bootstrap" && method === "GET") {
@@ -166,5 +168,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`ceoSaas mock listening on http://127.0.0.1:${PORT}/api`);
-  console.log(`端上接入：VITE_API_BASE=http://127.0.0.1:${PORT}/api pnpm dev:h5`);
+  console.log(`端上接入：VITE_API_BASE=http://127.0.0.1:${PORT}/mobile/api pnpm dev:h5`);
 });

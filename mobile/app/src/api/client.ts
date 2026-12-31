@@ -8,14 +8,15 @@ import { finishRequestLog, startRequestLog } from "@/api/requestLog";
 import type { BootstrapPayload, PayChannel, RechargeResult } from "@/types";
 
 /**
- * Thin client for the ceoSaas user surface (`/api/*`). The app never touches the
+ * Thin client for the ceoSaas user surface (`/mobile/api/*`). The app never touches the
  * machine/RPC/admin planes (design document §4.1), and every business rule lives in the
  * cloud: this file only moves bytes and keeps a token.
  */
 
-// 唯一生产入口：移动端自建 Pages 域名的 `/api` 子路径（Pages Function 经 Service Binding
-// 转发到 ceosaas-mobile-api Worker）。VITE_API_BASE 仅用于本地/临时联调覆盖。
-const DEFAULT_BASE = "https://ceobuddy-mobile.pages.dev/api";
+// 唯一生产入口：移动端自建 Pages 域名的 `/mobile/api` 子路径（Pages Function 经 Service
+// Binding 转发到 ceosaas-mobile-api Worker，由它把 `/mobile/api/*` 重写为上游 `/api/*`）。
+// VITE_API_BASE 仅用于本地/临时联调覆盖。
+const DEFAULT_BASE = "https://ceobuddy-mobile.pages.dev/mobile/api";
 
 /** Loopback HTTP is fine for local staging; anything else must be HTTPS. */
 function isLoopbackHttp(url: URL): boolean {

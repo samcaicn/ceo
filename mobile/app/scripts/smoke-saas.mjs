@@ -2,7 +2,7 @@
 /**
  * Contract smoke test for the ceoSaas user surface.
  *
- *   pnpm smoke:saas https://ceobuddy-mobile.pages.dev/api             # 生产只读验收
+ *   pnpm smoke:saas https://ceobuddy-mobile.pages.dev/mobile/api   # 生产验收（统一入口）
  *   pnpm smoke:saas http://127.0.0.1:8787/api                        # 对本地伪后端全链路自测
  *   pnpm smoke:saas <base> --readonly                                 # 无账号环境：只验匿名读 + 设备注册 + 401 语义
  *

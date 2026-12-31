@@ -2,7 +2,7 @@
 
 设计文档：[CEOBuddy移动版_设计文档_v1.md](../CEOBuddy移动版_设计文档_v1.md) ｜ 选型依据：[开源参考项目筛选_v1.md](../开源参考项目筛选_v1.md)
 
-一个**面向用户的瘦客户端**：能力大厅（搜索 + 分类 + 已开通筛选）/ 能力详情（对话式演示 + 结果卡 + 收藏）/ 对话（本地记录）/ 我的（账户概览、绑定、8 位邀请码、我的分享码、收藏与最近使用、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/api/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
+一个**面向用户的瘦客户端**：能力大厅（搜索 + 分类 + 已开通筛选）/ 能力详情（对话式演示 + 结果卡 + 收藏）/ 对话（本地记录）/ 我的（账户概览、绑定、8 位邀请码、我的分享码、收藏与最近使用、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/mobile/api/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
 
 ## 运行
 
@@ -30,9 +30,9 @@ CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走�
 |---|---|
 | H5 应用 | https://ceobuddy-mobile.pages.dev/ |
 | 热更源 | https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json |
-| ceoSaas API | https://ceobuddy-mobile.pages.dev/api（移动端同域 Pages Function → Service Binding，已验证） |
+| ceoSaas API | https://ceobuddy-mobile.pages.dev/mobile/api（移动端同域 Pages Function → Service Binding，已验证；旧 `/api` 入口暂作过渡别名） |
 
-发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --out dist/update-feed/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（`--out` 必须以 `ceobuddy/<v>` 结尾：清单里的绝对 URL 要落在镜像树的同一前缀上，否则 `<feed>/<v>/version.json` 会 404；部署文件不进热更负载）；③ `wrangler pages deploy dist/update-feed --project-name ceobuddy-updates --branch main` 传热更源；④ `cd dist/build/h5 && wrangler pages deploy . --project-name ceobuddy-mobile --branch main` 发生产。两个坑：**cwd 必须是 `dist/build/h5`**——wrangler 只从当前工作目录解析 `./functions`，在 `mobile/app` 下执行 `pages deploy dist/build/h5` 会静默丢掉 `/api` 代理（部署成功但线上回退 SPA，且没有任何报错）；**必须 `--branch main`**——Service Binding 只挂在生产环境，预览分支没有 `API`，`/api` 会 1101。发完用 `curl -s https://ceobuddy-mobile.pages.dev/api/mobile/bootstrap` 复验（应返回 JSON 而非 `<!doctype html>`）。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
+发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/mobile/api/[[path]].js` 统一入口代理、旧入口别名 `functions/api/[[path]].js` 与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v> --out dist/update-feed/ceobuddy/<v> --exclude functions --exclude wrangler.toml`（`--out` 必须以 `ceobuddy/<v>` 结尾：清单里的绝对 URL 要落在镜像树的同一前缀上，否则 `<feed>/<v>/version.json` 会 404；部署文件不进热更负载）；③ `wrangler pages deploy dist/update-feed --project-name ceobuddy-updates --branch main` 传热更源；④ `cd dist/build/h5 && wrangler pages deploy . --project-name ceobuddy-mobile --branch main` 发生产。两个坑：**cwd 必须是 `dist/build/h5`**——wrangler 只从当前工作目录解析 `./functions`，在 `mobile/app` 下执行 `pages deploy dist/build/h5` 会静默丢掉函数（部署成功但线上回退 SPA，且没有任何报错）；**必须 `--branch main`**——Service Binding 只挂在生产环境，预览分支没有 `API`，接口会 1101。发完用 `curl -s https://ceobuddy-mobile.pages.dev/mobile/api/mobile/bootstrap` 复验（应返回 JSON 而非 `<!doctype html>`）。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/mobile/api`，无需额外配置。
 
 ## 设备指纹与一机一码（卸载重装口径）
 
@@ -71,7 +71,7 @@ cp .env.example .env
 
 | 变量 | 作用 | 缺省行为 |
 |---|---|---|
-| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://ceobuddy-mobile.pages.dev/api`（移动端同域入口，已验证可达；`api/client.ts`） |
+| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://ceobuddy-mobile.pages.dev/mobile/api`（移动端同域入口，已验证可达；`api/client.ts`） |
 | `VITE_UPDATE_MANIFEST` | 热更清单 URL 覆盖 | 留空 = 用默认生产热更源（按版本拼接）；设为非空 URL 换到其它源 |
 
 联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 需要时用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 按上文发布流程发一版素材，演练检测→下载→校验→回滚全链路（当前生产热更源已上线）。
@@ -82,7 +82,7 @@ cp .env.example .env
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 9 个接口，含匿名设备注册），端上 `VITE_API_BASE=http://127.0.0.1:8787/api` 即可全流程演示 |
+| `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 9 个接口，含匿名设备注册），同时接受 `/api/*` 与 `/mobile/api/*`，端上 `VITE_API_BASE=http://127.0.0.1:8787/mobile/api` 即可全流程演示 |
 | `pnpm smoke:saas [base]` | 契约冒烟：对 mock 自测或对真环境验收（10 步全绿即联调就绪） |
 | `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀> [--exclude <前缀>]` | 生成热更清单 `version.json` + 与构建树一致的负载（含 sha256）；`--exclude` 把 Pages Function / `wrangler.toml` 等部署文件排除在热更资产之外；托管到默认热更源对应路径即生效（无需配 env） |
 
@@ -136,7 +136,7 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 | §3.2 卡片字段 | `CapabilityCard` + `media_json`（cover/highlights/boundary/角标） |
 | §3.2 对话式演示 | `detail` 页渲染 `demoScript`（问/答/结果卡），无素材不放对应位置 |
 | §3.3 开通/关闭 | `session.toggleCapability` 乐观更新 + 回滚，写 `tenant_capabilities` |
-| §4.1 直连 | `api/client` 只调 `/api/*`；未登录 401 → 引导「我的」 |
+| §4.1 直连 | `api/client` 只调 `/mobile/api/*`；未登录 401 → 引导「我的」 |
 | §5.1 指纹 | 本地门禁（SoterAuthentication），只解锁本地 token |
 | §5.2 邀请码 | 复用云端 8 位码链路，UI 在「我的」 |
 | §5.3 支付 | `rechargeAndPay`：`/pay/recharge` → `code_url` → native SDK；轮询兜底 |
@@ -146,7 +146,7 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 
 - **UnoCSS 未接线**：`unocss/vite` 的配置加载器在 Windows 下会把裸 `C:\...` 路径交给 Node ESM loader，构建以 `ERR_UNSUPPORTED_ESM_URL_SCHEME` 中止。POSIX 环境下恢复只需一步：装回 `unocss`，在 `vite.config.ts` 的 plugins 里加 `(await import('unocss/vite')).default()`。当前样式全部为 SCSS（含 scoped），不依赖原子类。
 - **sass 固定 1.x**：Vite 5 走 sass 的 legacy JS API（`sass.render`），sass 2.x 已移除该 API；升级 Vite 时需一并评估。
-- **云端接口前缀已定稿**：生产统一走 `https://ceobuddy-mobile.pages.dev/api`（Pages Function 同域转发，不使用 `ceosaas-mobile-api.pages.dev`）；本地可用 `VITE_API_BASE` 覆盖，mock 兜底数据只服务于无网/未连通时的浏览演示。
+- **云端接口前缀已定稿**：对外统一走 `https://ceobuddy-mobile.pages.dev/mobile/api`（Pages Function 同域转发并重写为后端 `/api`，不直连 `ceosaas-mobile-api.pages.dev`）；旧 `/api` 入口保留为过渡别名，供已装机的旧负载轮询更新使用，新接入方一律用 `/mobile/api`；本地可用 `VITE_API_BASE` 覆盖，mock 兜底数据只服务于无网/未连通时的浏览演示。
 - **设备锚点尚未真机验证**：Android MediaStore 锚点的读写逻辑按 Android 10+ scoped storage / 旧版公共目录两条分支实现，但 CI 只证明 Java 能编译打包，未做「安装→写锚点→卸载→重装→读回同一 UUID」的真机回归；OEM 对 MediaStore 查询的限制也可能让个别机型回退为新设备。
 - **OAID 依赖基座能力**：CI 套壳包是纯 WebView，没有 `plus.device.getOAID`，其一致性完全依靠上面的 MediaStore 锚点；HBuilderX 标准基座若未启用 MSA/OAID，同样走本地 UUID + 需要接入的锚点适配。
 - **APK 的 CI 前置项**：默认产出的 `ceobuddy-apk` 为 WebView 套壳包（内置 H5 构建、debug 签名，零配置）；原生基座包（`ceobuddy-apk-native`）另需内部维护的离线打包工程（含 dcloud SDK 的 gradlew 工程压缩包）、授权的 `DCLOUD_APPKEY` 与签名证书四件套，以 GitHub Secrets + 仓库变量 `MOBILE_OFFLINE_PACK=true` 注入（workflow 头部有完整清单与报错行为）；套壳包结构与签名完整但未在真机验证，本机手工出原生包仍走 HBuilderX「发行 → 原生 App-云打包」。

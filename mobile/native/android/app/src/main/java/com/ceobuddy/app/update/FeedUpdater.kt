@@ -61,7 +61,7 @@ class FeedUpdater private constructor(
         if (!FeedSignature.verifyManifest(manifestBytes, signature)) {
             return@withContext CheckResult(false, null, null, "manifest-signature-mismatch")
         }
-        val manifest = FeedManifest.parse(String(manifestBytes, Charsets.UTF_8))
+        val manifest = FeedManifestParser.parse(String(manifestBytes, Charsets.UTF_8))
             ?: return@withContext CheckResult(false, null, null, "manifest-invalid")
 
         val entry = manifest.app(appId)

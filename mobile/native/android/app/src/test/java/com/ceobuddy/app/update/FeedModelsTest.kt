@@ -1,6 +1,7 @@
 package com.ceobuddy.app.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,9 +44,9 @@ class FeedModelsTest {
 
     @Test
     fun parsesValidManifest() {
-        val parsed = FeedManifest.parse(manifestJson)
+        val parsed = FeedManifestParser.parse(manifestJson)
         assertNotNull(parsed)
-        assertEquals("ceobuddy-android", FeedManifest.FEED_ID)
+        assertEquals("ceobuddy-android", FeedManifestParser.FEED_ID)
         assertEquals(2, parsed!!.apps.size)
 
         val v1 = parsed.app("ceobuddy-v1")
@@ -53,7 +54,7 @@ class FeedModelsTest {
         assertEquals("0.1.1", v1!!.version)
         assertEquals("0.1.0", v1.minVersion)
         assertEquals(2, v1.artifacts.size)
-        assertNull(v1.force)
+        assertFalse(v1.force)
 
         val v2 = parsed.app("ceobuddy-v2")!!
         assertNull(v2.minVersion)
@@ -62,7 +63,7 @@ class FeedModelsTest {
     @Test
     fun rejectsWrongFeedId() {
         val wrong = manifestJson.replace("ceobuddy-android", "some-other-feed")
-        assertNull(FeedManifest.parse(wrong))
+        assertNull(FeedManifestParser.parse(wrong))
     }
 
     @Test
@@ -71,7 +72,7 @@ class FeedModelsTest {
             "1111111111111111111111111111111111111111111111111111111111111111",
             "not-hex",
         )
-        val parsed = FeedManifest.parse(bad)!!
+        val parsed = FeedManifestParser.parse(bad)!!
         // 只剩一个合法 artifact 的 v1 条目仍应保留，坏行被跳过
         val v1 = parsed.app("ceobuddy-v1")!!
         assertEquals(1, v1.artifacts.size)
@@ -80,7 +81,7 @@ class FeedModelsTest {
 
     @Test
     fun picksExactAbiThenUniversalThenFirst() {
-        val parsed = FeedManifest.parse(manifestJson)!!
+        val parsed = FeedManifestParser.parse(manifestJson)!!
 
         val exact = parsed.pickArtifact("ceobuddy-v1", arrayOf("arm64-v8a", "armeabi-v7a"))
         assertEquals("arm64-v8a", exact!!.second.abi)

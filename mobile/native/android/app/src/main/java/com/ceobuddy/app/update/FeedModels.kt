@@ -5,52 +5,55 @@ import org.json.JSONObject
 /**
  * 统一安卓热更 feed 的清单模型（契约见 mobile/hotupdate/README.md）。
  *
- * 一份 manifest 同时服务 v1 / v2：这里只解析结构，本端认领自己那条（[FeedManifest.app]）。
- * 不做任何「规范化」——签名覆盖的是服务端下发的原始字节，字节变了签名就废。
+ * 一份 manifest 同时服务 v1 / v2：解析器[FeedManifestParser]只做结构解析，
+ * 本端认领自己那条（[FeedManifest.app]）。不做任何「规范化」——签名覆盖的是
+ * 服务端下发的原始字节，字节变了签名就废。
  */
-object FeedManifest {
+object FeedManifestParser {
     const val FEED_ID = "ceobuddy-android"
     private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
 
-    fun parse(text: String): FeedManifest? = try {
-        val root = JSONObject(text)
-        if (root.optString("feed") != FEED_ID) return null
-        val appsJson = root.optJSONArray("apps") ?: return null
-        val apps = ArrayList<FeedApp>(appsJson.length())
-        for (i in 0 until appsJson.length()) {
-            val item = appsJson.optJSONObject(i) ?: continue
-            val id = item.optString("id").trim()
-            val version = item.optString("version").trim()
-            if (id.isEmpty() || version.isEmpty()) continue
-            val artifactsJson = item.optJSONArray("artifacts") ?: continue
-            val artifacts = ArrayList<FeedArtifact>(artifactsJson.length())
-            for (j in 0 until artifactsJson.length()) {
-                val raw = artifactsJson.optJSONObject(j) ?: continue
-                val abi = raw.optString("abi").trim()
-                val url = raw.optString("url").trim()
-                val sha256 = raw.optString("sha256").trim().lowercase()
-                val size = raw.optLong("size", -1L)
-                if (abi.isEmpty() || url.isEmpty() || !SHA256_HEX.matches(sha256) || size < 0) continue
-                artifacts.add(FeedArtifact(abi, url, sha256, size))
+    fun parse(text: String): FeedManifest? {
+        return try {
+            val root = JSONObject(text)
+            if (root.optString("feed") != FEED_ID) return null
+            val appsJson = root.optJSONArray("apps") ?: return null
+            val apps = ArrayList<FeedApp>(appsJson.length())
+            for (i in 0 until appsJson.length()) {
+                val item = appsJson.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val version = item.optString("version").trim()
+                if (id.isEmpty() || version.isEmpty()) continue
+                val artifactsJson = item.optJSONArray("artifacts") ?: continue
+                val artifacts = ArrayList<FeedArtifact>(artifactsJson.length())
+                for (j in 0 until artifactsJson.length()) {
+                    val raw = artifactsJson.optJSONObject(j) ?: continue
+                    val abi = raw.optString("abi").trim()
+                    val url = raw.optString("url").trim()
+                    val sha256 = raw.optString("sha256").trim().lowercase()
+                    val size = raw.optLong("size", -1L)
+                    if (abi.isEmpty() || url.isEmpty() || !SHA256_HEX.matches(sha256) || size < 0) continue
+                    artifacts.add(FeedArtifact(abi, url, sha256, size))
+                }
+                if (artifacts.isEmpty()) continue
+                val minVersion = item.optString("minVersion").trim().ifEmpty { null }
+                apps.add(
+                    FeedApp(
+                        id = id,
+                        packageName = item.optString("packageName").trim(),
+                        version = version,
+                        minVersion = minVersion,
+                        force = item.optBoolean("force", false),
+                        changelog = item.optString("changelog"),
+                        artifacts = artifacts,
+                    ),
+                )
             }
-            if (artifacts.isEmpty()) continue
-            val minVersion = item.optString("minVersion").trim().ifEmpty { null }
-            apps.add(
-                FeedApp(
-                    id = id,
-                    packageName = item.optString("packageName").trim(),
-                    version = version,
-                    minVersion = minVersion,
-                    force = item.optBoolean("force", false),
-                    changelog = item.optString("changelog"),
-                    artifacts = artifacts,
-                ),
-            )
+            if (apps.isEmpty()) null else FeedManifest(root.optString("generatedAt"), apps)
+        } catch (t: Throwable) {
+            // 任何解析异常都按「清单不可用」处理：保持现状，不提示、不下载。
+            null
         }
-        if (apps.isEmpty()) null else FeedManifest(root.optString("generatedAt"), apps)
-    } catch (t: Throwable) {
-        // 任何解析异常都按「清单不可用」处理：保持现状，不提示、不下载。
-        null
     }
 }
 

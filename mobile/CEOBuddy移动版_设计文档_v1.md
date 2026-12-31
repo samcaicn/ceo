@@ -257,6 +257,7 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 2. **分享码生成闭环**：补齐 `generateBindingCode()`（云端铸码，端上不派生）+「我的」页「我的分享码」卡片（生成/换一个 + 复制剪贴板）；与 §5.2 语义一致（纯数字码、不带链接）。
 3. **指纹平台降级**：非 App 平台（H5 / WebView 套壳）不再展示无法工作的开关，改为明示「仅 App 端」，避免假功能。
 4. **联调准备**：新增 `.env.example`（`VITE_API_BASE` / `VITE_UPDATE_MANIFEST`），`.env` 保持 git-ignored。
+5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 8 个接口）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
 
 **剩余缺口（需外部输入或拍板）**
 - ceoSaas 测试环境 URL + 测试账号/邀请码 → 契约冒烟与端到端验收；

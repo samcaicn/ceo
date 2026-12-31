@@ -16,7 +16,10 @@
     "dev:app": "uni -p app",
     "build:app": "uni build -p app",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mock:saas": "node scripts/saas-mock.mjs",
+    "smoke:saas": "node scripts/smoke-saas.mjs",
+    "release:materials": "node scripts/release-materials.mjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-4070620250821001",

@@ -39,6 +39,14 @@ cp .env.example .env
 
 联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 配 `VITE_UPDATE_MANIFEST` 后发一版新素材演练热更全链路（含回滚）。
 
+**工具链（`scripts/`，零依赖 Node 脚本）**
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 8 个接口），端上 `VITE_API_BASE=http://127.0.0.1:8787/app/v1` 即可全流程演示 |
+| `pnpm smoke:saas [base]` | 契约冒烟：对 mock 自测或对真环境验收（9 步全绿即联调就绪） |
+| `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀>` | 生成热更清单 `version.json` + `assets/**`（含 sha256）；托管后配 `VITE_UPDATE_MANIFEST` 即生效 |
+
 ## 拿到 APK
 
 现状：CI 每个 PR **默认**产出 WebView 套壳 APK（artifact `ceobuddy-apk`，零配置）；原生基座包（`ceobuddy-apk-native`）需仓库变量 `MOBILE_OFFLINE_PACK=true`，未开启时该 job 显示 **skipped**（显式跳过，不是失败；铁律见上）。

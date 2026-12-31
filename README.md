@@ -32,12 +32,12 @@
 <p align="center">
   <a href="https://discord.gg/eFHKqqcU3D"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
   <a href="https://x.com/code_hiyouga"><img src="https://img.shields.io/badge/X-code%5Fhiyouga-000000?logo=x&logoColor=white" alt="X (Twitter)" /></a>
-  <a href="https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg"><img src="https://img.shields.io/badge/WeChat-user%20group-07C160?logo=wechat&logoColor=white" alt="WeChat" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg"><img src="https://img.shields.io/badge/WeChat-user%20group-07C160?logo=wechat&logoColor=white" alt="WeChat user group" /></a>
   <a href="https://gitcode.com/Prism-Shadow/penguin-harness"><img src="https://gitcode.com/Prism-Shadow/penguin-harness/star/badge.svg" alt="GitCode stars" /></a>
 </p>
 
 <p align="center">
-  <a href="https://www.producthunt.com/products/penguinharness?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-penguinharness" target="_blank" rel="noopener noreferrer"><img alt="CEOBuddy - Let Agents Autonomously Build Better Agents for $0.02 | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&amp;theme=light&amp;t=1784804711946" /></a>
+  <a href="https://www.producthunt.com/products/penguinharness?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-penguinharness" target="_blank" rel="noopener noreferrer"><img alt="CEOBuddy - Let Agents Autonomously Build Better Agents for $0.02 | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v2/featured.svg?post_id=1202577&amp;theme=light&amp;t=1784804711946" /></a>
   <a href="https://watcha.cn/products/penguinharness" target="_blank" rel="noopener noreferrer"><img alt="CEOBuddy Watcha badge" width="250" src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&amp;dark=false" /></a>
 </p>
 
@@ -213,3 +213,15 @@ Logo files and usage guidelines are in [assets/](assets/README.md).
 - Ming Lu (Qinghe Dynamic)
 
 Built with ❤️
+
+---
+
+## 下游：发布仓与移动端
+
+本仓库同时是 **CEOBuddy Desktop**（Windows NSIS 整包）的 GitHub Releases 发布处，并包含移动端应用 `mobile/`。
+
+- 客户端自动更新源：`samcaicn/ceo`（`packages/desktop/src/updater.ts` 的 `GITHUB_FEED` / `packages/desktop/src/update-source.ts` 的 `GITHUB_RELEASE_ROOT`）。
+- 每个版本需包含：安装包 `ceobuddy-desktop-<version>-win-x64.exe`、`latest.yml`、`ceobuddy-desktop-<version>-win-x64.exe.blockmap`、`SHA256SUMS`。
+- 无签名（Authenticode）证书时，校验依赖安装包 sha512（见 `latest.yml`）与 SHA256SUMS。
+- 移动端为独立 pnpm workspace（`mobile/app`），CI 见 `.github/workflows/mobile-ci.yml`。
+- 上游跟踪、裁剪边界与每次同步记录见 `docs/CEOBuddy-产品架构与上游跟踪规范_v1.0.md` 与 `docs/UPSTREAM-LOG.md`。

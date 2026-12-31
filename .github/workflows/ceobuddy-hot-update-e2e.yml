@@ -1,0 +1,213 @@
+# CEOBuddy 热更端到端（P2）：CI 里真实安装桌面端并从本地夹具服务应用一次热更。
+#
+# 三个 job：
+#   loader  —— 双平台（ubuntu/windows）跑热更加载器真实链路测试（本机 HTTP + 真实文件系统）；
+#   build   —— 复用 desktop-build.yml 出未签名安装包（三 OS，installer 只取 Windows NSIS 产物）；
+#   installer —— Windows 上复用 desktop-build.yml 真实构建 NSIS 安装包（electron-builder target=nsis，
+#                artifact: ceobuddy-desktop-Windows，含 ceobuddy-desktop-*-win-x64.exe + latest.yml）→
+#                断言产物为真 NSIS 包 → 静默安装 → 启动安装副本，从本地热更夹具
+#                （hot-update-fixture.mjs）取清单/压缩包，验证安装后的应用确实落盘
+#                hot/current/web-dist 与 hot-state.json，随后静默卸载。（desktop-build.yml 会构建
+#                全部三个平台，本 job 只消费 Windows 的 NSIS 产物。）
+#
+# 触发：PR 触达 desktop/、push 到 main/release/**、手动 dispatch。
+# 夹具公钥经 PENGUIN_HOT_PUBLIC_KEY 注入；更新源主域用 CEOBuddy_UPDATE_FEED_PRIMARY 指向本机，
+# 因此 updater 的「feed origin 必须命中 workerOriginsFromEnv」门禁成立（见 update-source.ts）。
+name: CEOBuddy Hot Update E2E
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths:
+      - "packages/desktop/**"
+      - ".github/workflows/ceobuddy-hot-update-e2e.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/desktop/**"
+      - ".github/workflows/ceobuddy-hot-update-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hot-update-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  loader:
+    name: Loader e2e (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Hot update unit + real HTTP/filesystem e2e
+        run: pnpm --dir packages/desktop exec vitest run test/hot-update.test.ts test/hot-update.e2e.test.ts
+
+  build:
+    name: Build Windows installer (dry run)
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      ref: ${{ github.sha }}
+      tag: ""
+      require_macos_signing: false
+      require_windows_signing: false
+
+  installer:
+    name: Installed app applies a hot update
+    needs: build
+    runs-on: windows-latest
+    env:
+      FIXTURE_PORT: "8791"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ceobuddy-desktop-Windows
+          path: installer
+
+      - name: Assert the artifact is a real NSIS installer set
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer -Filter "ceobuddy-desktop-*.exe" |
+            Where-Object { $_.Name -notlike "*blockmap*" } |
+            Select-Object -First 1
+          if ($exe -eq $null) { throw "no NSIS installer exe in installer/" }
+          if ($exe.Length -lt 1MB) { throw "installer exe suspiciously small: $($exe.Length) bytes" }
+          $yml = Get-ChildItem installer -Filter "latest.yml" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($yml -eq $null) { throw "latest.yml missing beside the NSIS installer (electron-updater metadata)" }
+          if (-not (Get-Content $yml.FullName -Raw).Contains($exe.Name)) {
+            throw "latest.yml does not reference $($exe.Name)"
+          }
+          $mb = [math]::Round($exe.Length / 1MB, 1)
+          "NSIS installer confirmed: $($exe.Name) (${mb} MB), latest.yml references it, electron-builder output staged by desktop-build.yml"
+
+      - name: Generate hot update fixture
+        shell: pwsh
+        run: |
+          # 夹具版本必须高于安装包版本（packages/desktop/package.json，当前 0.2.26）：此处机器校验，低于宿主即失败。
+          $hostVersion = [version](node -p "require('./packages/desktop/package.json').version)
+          $fixtureVersion = [version]"0.2.27"
+          if ($fixtureVersion -le $hostVersion) { throw "fixture version $fixtureVersion must be greater than host version $hostVersion" }
+          node packages/desktop/scripts/hot-update-fixture.mjs --out hot-fixture --version 0.2.27
+          if (-not (Test-Path hot-fixture/public-key.txt)) { throw "fixture public key missing" }
+
+      - name: Serve the fixture locally
+        shell: pwsh
+        run: |
+          $proc = Start-Process node `
+            -ArgumentList @("packages/desktop/scripts/hot-update-fixture.mjs", "--serve", "--root", "hot-fixture", "--port", "$env:FIXTURE_PORT", "--reuse") `
+            -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput serve.out.log -RedirectStandardError serve.err.log
+          $deadline = (Get-Date).AddSeconds(30)
+          do {
+            Start-Sleep -Milliseconds 500
+            try { $health = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$env:FIXTURE_PORT/healthz" -TimeoutSec 2 } catch { $health = $null }
+          } while ($health -eq $null -and (Get-Date) -lt $deadline)
+          if ($health -eq $null) {
+            Get-Content serve.err.log -ErrorAction SilentlyContinue
+            throw "fixture server did not become healthy"
+          }
+          "fixture server pid=$($proc.Id)"
+
+      - name: Install the built package silently
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem installer -Filter "ceobuddy-desktop-*.exe" |
+            Where-Object { $_.Name -notlike "*blockmap*" } |
+            Select-Object -First 1
+          if ($installer -eq $null) { throw "no installer exe in installer/" }
+          "installer=$($installer.FullName)"
+          $installDir = Join-Path $env:RUNNER_TEMP "ceobuddy-hot-install"
+          Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "installer exit code $($proc.ExitCode)" }
+          if (-not (Test-Path (Join-Path $installDir "CEOBuddy.exe"))) { throw "CEOBuddy.exe missing after install" }
+          # NSIS 布局特征：静默安装后应有随包的静默卸载器，证明跑的是真正的 NSIS 包而非其他产物。
+          $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter "Uninstall*.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($uninstaller -eq $null) { throw "no Uninstall*.exe beside CEOBuddy.exe — not an NSIS layout" }
+          "installed NSIS layout: CEOBuddy.exe + $($uninstaller.Name) in $installDir"
+
+      - name: First launch applies the hot update
+        shell: pwsh
+        run: |
+          $publicKey = (Get-Content hot-fixture/public-key.txt -Raw).Trim()
+          if (-not $publicKey) { throw "empty fixture public key" }
+          $env:PENGUIN_HOT_PUBLIC_KEY = $publicKey
+          $env:CEOBuddy_UPDATE_FEED_PRIMARY = "http://127.0.0.1:$env:FIXTURE_PORT"
+          $env:CEOBuddy_UPDATE_FEED_FALLBACK = ""
+
+          # 每次运行都是干净 profile：只影响本 runner 的临时账户。
+          # 注意：本机手动执行本步骤会写入本机 %APPDATA%\CEOBuddy（Electron 不跟随子进程
+          # $env:APPDATA 覆盖），勿在装有真实 CEOBuddy 的机器上跑；runner 上一律安全。
+          $userData = Join-Path $env:APPDATA "CEOBuddy"
+          Remove-Item -LiteralPath $userData -Recurse -Force -ErrorAction SilentlyContinue
+
+          $installDir = Join-Path $env:RUNNER_TEMP "ceobuddy-hot-install"
+          $marker = (Get-Content hot-fixture/marker.txt -Raw).Trim()
+          $index = Join-Path $userData "hot\current\web-dist\index.html"
+          $state = Join-Path $userData "hot\hot-state.json"
+
+          Get-Process CEOBuddy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          $app = Start-Process -FilePath (Join-Path $installDir "CEOBuddy.exe") -PassThru
+          "app pid=$($app.Id)"
+
+          $deadline = (Get-Date).AddSeconds(180)
+          $applied = $false
+          while ((Get-Date) -lt $deadline) {
+            if ((Test-Path $index) -and (Test-Path $state)) {
+              $html = Get-Content $index -Raw -ErrorAction SilentlyContinue
+              if ($html -and $html.Contains($marker)) { $applied = $true; break }
+            }
+            Start-Sleep -Seconds 3
+          }
+          Get-Process CEOBuddy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+          if (-not $applied) {
+            "hot-state: $(Get-Content $state -Raw -ErrorAction SilentlyContinue)"
+            "index: $(Get-Content $index -Raw -ErrorAction SilentlyContinue)"
+            throw "installed app did not apply the hot update within 180s"
+          }
+          $stateJson = Get-Content $state -Raw | ConvertFrom-Json
+          if ($stateJson.version -ne "0.2.27") { throw "hot-state version $($stateJson.version) != 0.2.27" }
+          "hot update applied: version=$($stateJson.version) webSha256=$($stateJson.webSha256)"
+
+      - name: Uninstall the package
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "ceobuddy-hot-install"
+          $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter "Uninstall*.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($uninstaller -ne $null) {
+            $proc = Start-Process -FilePath $uninstaller.FullName -ArgumentList @("/S") -Wait -PassThru
+            "uninstaller exit code $($proc.ExitCode)"
+          } else {
+            "no uninstaller found; leaving $installDir in runner temp"
+          }
+
+      - name: Upload fixture logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hot-update-fixture-logs
+          path: |
+            serve.out.log
+            serve.err.log
+          if-no-files-found: ignore

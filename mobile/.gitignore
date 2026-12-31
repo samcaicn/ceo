@@ -1,0 +1,3 @@
+# Local-only toolchain downloads (the pnpm distribution fetched on machines without a system
+# pnpm). Everything the app actually needs is pinned in package.json / pnpm-lock.yaml.
+.tools/

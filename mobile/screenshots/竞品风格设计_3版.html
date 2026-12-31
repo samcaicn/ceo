@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>竞品移动端界面 · 三种风格设计稿</title>
+<style>
+  :root{
+    --ink:#1c1b19; --paper:#f7f5f0; --paper2:#efece4;
+    --accent:#b5500f; --line:#d8d3c6;
+    --teal:#0f6e56; --blue:#185fa5; --amber:#854f0b; --purple:#534ab7;
+    --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9e6de;color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px;line-height:1.6}
+  .sheet{max-width:1240px;margin:0 auto;padding:32px 28px 64px}
+  .sheet-head{display:flex;justify-content:space-between;align-items:baseline;
+    border-bottom:2px solid var(--ink);padding-bottom:12px;margin-bottom:8px}
+  .sheet-head h1{font-size:26px;margin:0;letter-spacing:.02em}
+  .sheet-head .meta{color:#6b675f;font-size:12px;text-align:right}
+  .lede{max-width:820px;color:#4a4740;margin:18px 0 40px}
+
+  /* ---------- 风格一：编辑档案 ---------- */
+  .ed{background:var(--paper);border:1px solid var(--line);padding:28px 30px 36px;margin:0 0 40px}
+  .ed .kicker{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--accent)}
+  .ed h2{font-family:Georgia,"Songti SC",serif;font-weight:400;font-size:30px;margin:6px 0 4px}
+  .ed .sub{font-family:Georgia,serif;font-style:italic;color:#6b675f;font-size:14px;margin-bottom:26px}
+  .ed-row{display:grid;grid-template-columns:92px 380px 1fr;gap:24px;
+    padding:22px 0;border-top:1px solid var(--line);align-items:start}
+  .ed-num{font-family:Georgia,serif;font-size:44px;color:var(--accent);line-height:1}
+  .ed-shot{background:#fff;border:1px solid var(--line);padding:8px}
+  .ed-shot img{display:block;width:100%;height:auto}
+  .ed-cap{font-size:11px;color:#8a857a;margin-top:6px}
+  .ed-body h3{font-size:17px;margin:0 0 2px}
+  .ed-tag{display:inline-block;font-size:11px;letter-spacing:.08em;color:var(--accent);
+    border:1px solid var(--accent);padding:1px 8px;margin-bottom:10px}
+  .ed-body p{margin:0 0 10px;color:#3c3a34}
+  .ed-dims{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px;font-size:12px}
+  .ed-dims div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:3px 0}
+  .ed-dims b{font-weight:600}
+
+  /* ---------- 风格二：作战指挥台 ---------- */
+  .ops{background:#121417;color:#e8e6df;padding:28px 30px 36px;margin:0 0 40px;
+    border:1px solid #2a2e33}
+  .ops .kicker{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:#5dcaa5}
+  .ops h2{font-size:24px;margin:6px 0 2px;font-weight:600;letter-spacing:.02em}
+  .ops .sub{color:#9aa0a6;font-size:12px;margin-bottom:24px;font-family:ui-monospace,Menlo,monospace}
+  .ops-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .ops-card{background:#191c20;border:1px solid #2a2e33;border-radius:10px;overflow:hidden}
+  .ops-top{display:flex;justify-content:space-between;align-items:center;
+    padding:10px 14px;border-bottom:1px solid #23272c}
+  .ops-name{font-weight:600;font-size:14px}
+  .ops-badge{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#5dcaa5;
+    border:1px solid #2c4a40;padding:2px 8px;border-radius:999px}
+  .ops-shot{background:#0d0f11;padding:10px;display:flex;justify-content:center}
+  .ops-shot img{display:block;max-width:260px;width:100%;height:auto;border-radius:6px}
+  .ops-body{padding:12px 14px 16px}
+  .ops-line{font-size:12px;color:#b9bec4;margin:0 0 12px;min-height:34px}
+  .meter{display:grid;grid-template-columns:64px 1fr 26px;gap:10px;align-items:center;
+    font-size:11px;color:#9aa0a6;margin:5px 0;font-family:ui-monospace,Menlo,monospace}
+  .bar{height:6px;background:#23272c;border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#5dcaa5}
+  .bar.mid i{background:#ef9f27}.bar.low i{background:#e24b4a}
+  .ops-note{font-size:11px;color:#6f757c;margin-top:10px;border-top:1px dashed #2a2e33;padding-top:8px}
+
+  /* ---------- 风格三：能力货架 ---------- */
+  .shelf{background:#fff;padding:28px 30px 36px;border:1px solid var(--line);margin:0 0 40px}
+  .shelf .kicker{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--blue)}
+  .shelf h2{font-size:24px;margin:6px 0 2px;font-weight:600}
+  .shelf .sub{color:#6b675f;font-size:13px;margin-bottom:24px}
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+  .card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+  .card-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 10px}
+  .card-head h3{margin:0;font-size:16px}
+  .pill{font-size:11px;padding:2px 10px;border-radius:999px;border:1px solid}
+  .pill.a{color:var(--teal);border-color:var(--teal);background:#e1f5ee}
+  .pill.b{color:var(--amber);border-color:var(--amber);background:#faeeda}
+  .pill.c{color:var(--purple);border-color:var(--purple);background:#eeedfe}
+  .card-shot{background:#f4f2ec;padding:12px;display:flex;justify-content:center;border-top:1px solid #f0eee7;border-bottom:1px solid #f0eee7}
+  .card-shot img{display:block;max-width:230px;width:100%;height:auto;border-radius:8px}
+  .card-body{padding:14px 16px 18px}
+  .takeaway{font-size:13px;color:#3c3a34;margin:0 0 12px}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:11px;background:#f4f2ec;color:#5b574e;padding:3px 9px;border-radius:6px}
+  .legend{display:flex;gap:20px;flex-wrap:wrap;font-size:11px;color:#6b675f;margin-top:22px}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <div class="sheet-head">
+    <h1>竞品移动端界面 · 风格设计稿</h1>
+    <div class="meta">CEOBuddy 移动版竞品调研<br>2026-12-30 · v1 · 内嵌真实截图</div>
+  </div>
+  <p class="lede">同一批竞品真实界面，三种排版语言：<strong>编辑档案</strong>（深度阅读）、<strong>作战指挥台</strong>（密集扫读）、<strong>能力货架</strong>（快速对比）。每版都对齐我方四要素：能力看得懂 · 结果可验收 · 花费用得起 · 多组织管得住。</p>
+
+  <!-- ============ 风格一 ============ -->
+  <section class="ed">
+    <div class="kicker">Style 01 · Editorial archive</div>
+    <h2>竞品界面档案</h2>
+    <div class="sub">深度阅读版 · 大图 + 长注 + 四要素矩阵</div>
+
+    <div class="ed-row">
+      <div class="ed-num">01</div>
+      <div>
+        <div class="ed-shot"><img src="competitors/wukong-mobile.jpg" alt="手机钉钉内对话悟空"></div>
+        <div class="ed-cap">手机钉钉内「悟空_本地电脑」会话 · 发布会当天实测</div>
+      </div>
+      <div class="ed-body">
+        <h3>钉钉悟空</h3>
+        <div class="ed-tag">手机端 = 手机钉钉会话</div>
+        <p>用户一句话设整点提醒，悟空用 <code>use_cron</code> 建任务并回执详情与状态。手机端只做派活与看结果，重活留在电脑与云端——正对我方 U10。</p>
+        <div class="ed-dims">
+          <div>能力看得懂 <b>中 · 藏在 IM</b></div>
+          <div>结果可验收 <b>中 · 回执制</b></div>
+          <div>花费用得起 <b>套件 + Token</b></div>
+          <div>多组织管得住 <b>强 · 权限原生</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <div class="ed-num">02</div>
+      <div>
+        <div class="ed-shot"><img src="competitors/qwenwork-mobile-chat.jpg" alt="千问办公移动端宣传长图"></div>
+        <div class="ed-cap">《鸿蒙首发》竖版长图 · 非聊天界面截图</div>
+      </div>
+      <div class="ed-body">
+        <h3>千问办公 QwenWork</h3>
+        <div class="ed-tag">最直接同构竞品</div>
+        <p>长图四分区：发起 AI 任务 / 携带文件流 / QwenNote 硬件 / 更多贴心功能，其中点名「多工作空间、多身份切换、浅深色」。印证其「货架 + 行业版」路线与我方多组织视角重叠。</p>
+        <div class="ed-dims">
+          <div>能力看得懂 <b>强 · 应用货架</b></div>
+          <div>结果可验收 <b>中 · 第三方而定</b></div>
+          <div>花费用得起 <b>会员 / Token 月卡</b></div>
+          <div>多组织管得住 <b>强 · 企业版</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <div class="ed-num">03</div>
+      <div>
+        <div class="ed-shot"><img src="competitors/workbuddy-wecom.jpg" alt="WorkBuddy 企微会话与成果清单"></div>
+        <div class="ed-cap">桌面端企微窗口 · 非手机端</div>
+      </div>
+      <div class="ed-body">
+        <h3>腾讯 WorkBuddy</h3>
+        <div class="ed-tag">手机端 = 企微侧边栏 / 群内 @</div>
+        <p>机器人以「同事」入驻企微通讯录，产出的是可验收的成果物——此处为一份错别字与漏字清单表格，与我方「结果卡」同构。桌面为主，无独立手机 App。</p>
+        <div class="ed-dims">
+          <div>能力看得懂 <b>强 · 工作台</b></div>
+          <div>结果可验收 <b>强 · 成果物</b></div>
+          <div>花费用得起 <b>积分分档</b></div>
+          <div>多组织管得住 <b>强 · 企业版权限</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <div class="ed-num">04</div>
+      <div>
+        <div class="ed-shot"><img src="competitors/hubspot-breeze-chat.png" alt="HubSpot 新版手机首屏"></div>
+        <div class="ed-cap">新版手机 App 首屏 · Ask Breeze 入口</div>
+      </div>
+      <div class="ed-body">
+        <h3>HubSpot 移动 App</h3>
+        <div class="ed-tag">海外商业模式参照</div>
+        <p>首屏不是聊天框，而是「今天该干什么」：聚合日程准备与下一步建议，底部常驻 Ask Breeze。AI 以推荐动作出现，不进首屏抢位。</p>
+        <div class="ed-dims">
+          <div>能力看得懂 <b>强 · 场景化</b></div>
+          <div>结果可验收 <b>强 · 纪要回写 CRM</b></div>
+          <div>花费用得起 <b>免费起步 + 按单元</b></div>
+          <div>多组织管得住 <b>强</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 风格二 ============ -->
+  <section class="ops">
+    <div class="kicker">Style 02 · Ops console</div>
+    <h2>竞品作战指挥台</h2>
+    <div class="sub">// 密集扫读 · 四要素强度条 · 深色高对比</div>
+
+    <div class="ops-grid">
+      <div class="ops-card">
+        <div class="ops-top"><span class="ops-name">钉钉悟空</span><span class="ops-badge">IM 内 Agent</span></div>
+        <div class="ops-shot"><img src="competitors/wukong-mobile.jpg" alt="悟空手机端"></div>
+        <div class="ops-body">
+          <p class="ops-line">手机派活 · 定时任务回执</p>
+          <div class="meter"><span>看得懂</span><div class="bar mid"><i style="width:55%"></i></div><span>55</span></div>
+          <div class="meter"><span>可验收</span><div class="bar mid"><i style="width:60%"></i></div><span>60</span></div>
+          <div class="meter"><span>用得起</span><div class="bar"><i style="width:75%"></i></div><span>75</span></div>
+          <div class="meter"><span>管得住</span><div class="bar"><i style="width:90%"></i></div><span>90</span></div>
+          <div class="ops-note">优势在组织权限原生；短板是能力入口深、藏在对话里。</div>
+        </div>
+      </div>
+
+      <div class="ops-card">
+        <div class="ops-top"><span class="ops-name">千问办公</span><span class="ops-badge">货架型</span></div>
+        <div class="ops-shot"><img src="competitors/qwenwork-mobile-chat.jpg" alt="千问办公移动端"></div>
+        <div class="ops-body">
+          <p class="ops-line">多工作空间 · 多身份切换</p>
+          <div class="meter"><span>看得懂</span><div class="bar"><i style="width:90%"></i></div><span>90</span></div>
+          <div class="meter"><span>可验收</span><div class="bar mid"><i style="width:55%"></i></div><span>55</span></div>
+          <div class="meter"><span>用得起</span><div class="bar"><i style="width:80%"></i></div><span>80</span></div>
+          <div class="meter"><span>管得住</span><div class="bar"><i style="width:85%"></i></div><span>85</span></div>
+          <div class="ops-note">货最全、身份切换强；结果可验收依赖第三方能力，是其软肋。</div>
+        </div>
+      </div>
+
+      <div class="ops-card">
+        <div class="ops-top"><span class="ops-name">WorkBuddy</span><span class="ops-badge">机器人同事</span></div>
+        <div class="ops-shot"><img src="competitors/workbuddy-wecom.jpg" alt="WorkBuddy 桌面端"></div>
+        <div class="ops-body">
+          <p class="ops-line">成果物交付 · 清单表格</p>
+          <div class="meter"><span>看得懂</span><div class="bar"><i style="width:85%"></i></div><span>85</span></div>
+          <div class="meter"><span>可验收</span><div class="bar"><i style="width:95%"></i></div><span>95</span></div>
+          <div class="meter"><span>用得起</span><div class="bar"><i style="width:70%"></i></div><span>70</span></div>
+          <div class="meter"><span>管得住</span><div class="bar"><i style="width:88%"></i></div><span>88</span></div>
+          <div class="ops-note">交付物最像「结果卡」；但以桌面为主，移动场景缺位。</div>
+        </div>
+      </div>
+
+      <div class="ops-card">
+        <div class="ops-top"><span class="ops-name">HubSpot</span><span class="ops-badge">海外参照</span></div>
+        <div class="ops-shot"><img src="competitors/hubspot-breeze-chat.png" alt="HubSpot 手机端"></div>
+        <div class="ops-body">
+          <p class="ops-line">首屏 = 今日待办 + Ask Breeze</p>
+          <div class="meter"><span>看得懂</span><div class="bar"><i style="width:88%"></i></div><span>88</span></div>
+          <div class="meter"><span>可验收</span><div class="bar"><i style="width:90%"></i></div><span>90</span></div>
+          <div class="meter"><span>用得起</span><div class="bar"><i style="width:65%"></i></div><span>65</span></div>
+          <div class="meter"><span>管得住</span><div class="bar"><i style="width:82%"></i></div><span>82</span></div>
+          <div class="ops-note">首屏叙事值得抄：AI 做推荐动作，而不是占据首屏的对话框。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 风格三 ============ -->
+  <section class="shelf">
+    <div class="kicker">Style 03 · Capability shelf</div>
+    <h2>能力货架对照</h2>
+    <div class="sub">快速对比版 · 卡片 + 徽章 + 一句话结论</div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-head"><h3>钉钉悟空</h3><span class="pill a">U10 同路</span></div>
+        <div class="card-shot"><img src="competitors/wukong-mobile.jpg" alt="悟空"></div>
+        <div class="card-body">
+          <p class="takeaway">手机端远程派活、任务回执，验证「手机指挥 + 电脑干活」成立。</p>
+          <div class="tags"><span class="tag">主动服务 cron</span><span class="tag">组织权限原生</span><span class="tag">入口深</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>千问办公</h3><span class="pill b">最直接同构</span></div>
+        <div class="card-shot"><img src="competitors/qwenwork-mobile-chat.jpg" alt="千问办公"></div>
+        <div class="card-body">
+          <p class="takeaway">移动端 + 多工作空间 + 多身份切换，货架模式的最强对照。</p>
+          <div class="tags"><span class="tag">多身份切换</span><span class="tag">行业版</span><span class="tag">Token 月卡</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>WorkBuddy</h3><span class="pill c">结果卡同构</span></div>
+        <div class="card-shot"><img src="competitors/workbuddy-wecom.jpg" alt="WorkBuddy"></div>
+        <div class="card-body">
+          <p class="takeaway">交付「错别字清单」式成果物，证明 AI 产出要能被检验。</p>
+          <div class="tags"><span class="tag">机器人同事</span><span class="tag">积分分档</span><span class="tag">无独立 App</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>HubSpot</h3><span class="pill a">首屏叙事</span></div>
+        <div class="card-shot"><img src="competitors/hubspot-breeze-chat.png" alt="HubSpot"></div>
+        <div class="card-body">
+          <p class="takeaway">首屏是「今天该干什么」，AI 藏在推荐动作与 Ask Breeze 里。</p>
+          <div class="tags"><span class="tag">Ask Breeze</span><span class="tag">纪要回写 CRM</span><span class="tag">免费起步</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="dot" style="background:var(--teal)"></i>绿＝与我方思路最近</span>
+      <span><i class="dot" style="background:var(--amber)"></i>黄＝同构竞品</span>
+      <span><i class="dot" style="background:var(--purple)"></i>紫＝结果卡形态参照</span>
+      <span style="margin-left:auto">Zoho 本批未取到有效手机界面图（详见索引 §1），未入卡。</span>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

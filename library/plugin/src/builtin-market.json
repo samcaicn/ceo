@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "updated": "2026-12-10",
+  "hero": ["@penguinharness/a2ui", "@penguinharness/default-rsi-toolkit"],
+  "selected": [
+    "@penguinharness/a2ui",
+    "@penguinharness/default-rsi-toolkit",
+    "@penguinharness/agent-company",
+    "@penguinharness/agent-sag"
+  ],
+  "popularity": {
+    "source": "placeholder",
+    "generatedAt": "2026-11-17",
+    "items": {
+      "@penguinharness/a2ui": {
+        "installs": 9099,
+        "weekly": 722
+      },
+      "@penguinharness/agent-company": {
+        "installs": 8138,
+        "weekly": 366
+      },
+      "@penguinharness/default-rsi-toolkit": {
+        "installs": 1781,
+        "weekly": 131
+      },
+      "@penguinharness/rsi-workbench": {
+        "installs": 509,
+        "weekly": 10
+      },
+      "@penguinharness/skill-porting": {
+        "installs": 2728,
+        "weekly": 103
+      }
+    }
+  },
+  "plugins": {
+    "@penguinharness/a2ui": {
+      "screenshots": [
+        {
+          "src": "a2ui/shot-1.webp",
+          "thumb": "a2ui/shot-1-640.webp",
+          "caption": "A live weather card drawn inside the reply, with hourly and daily forecasts.",
+          "captionZh": "回复里直接画出天气卡片，附逐小时与未来几天的预报。"
+        },
+        {
+          "src": "a2ui/shot-2.webp",
+          "thumb": "a2ui/shot-2-640.webp",
+          "caption": "A chart of last week's CI build times, drawn from the data the agent read.",
+          "captionZh": "依据 Agent 读到的数据，画出上周 CI 构建耗时的图表。"
+        },
+        {
+          "src": "a2ui/shot-3.webp",
+          "thumb": "a2ui/shot-3-640.webp",
+          "caption": "A form the agent asks you to fill in, built from the basic controls.",
+          "captionZh": "Agent 请你填写的表单，由各类基础控件组成。"
+        },
+        {
+          "src": "a2ui/shot-4.webp",
+          "thumb": "a2ui/shot-4-640.webp",
+          "caption": "A rollout plan as a flow diagram, numbered steps and callouts.",
+          "captionZh": "上线方案以流程图、编号步骤与提示块呈现。"
+        }
+      ],
+      "coverShot": "a2ui/shot-1.webp"
+    },
+    "@penguinharness/agent-company": {
+      "screenshots": [
+        {
+          "src": "agent-company/shot-1.webp",
+          "thumb": "agent-company/shot-1-640.webp",
+          "caption": "The organization chart of a company of agents, each with its budget.",
+          "captionZh": "由 Agent 组成的公司的组织图，每位员工都有预算。"
+        },
+        {
+          "src": "agent-company/shot-2.webp",
+          "thumb": "agent-company/shot-2-640.webp",
+          "caption": "The company overview: inbox, today's schedule and budget alerts.",
+          "captionZh": "公司概览：收件箱、今日日程与预算告警。"
+        },
+        {
+          "src": "agent-company/shot-3.webp",
+          "thumb": "agent-company/shot-3-640.webp",
+          "caption": "The ticket board, where the employees' work moves from proposed to done.",
+          "captionZh": "工单板：员工的工作从提议一路推进到完成。"
+        }
+      ],
+      "coverShot": "agent-company/shot-1.webp"
+    },
+    "@penguinharness/agent-sag": {},
+    "@penguinharness/default-rsi-toolkit": {
+      "screenshots": [
+        {
+          "src": "default-rsi-toolkit/shot-1.webp",
+          "thumb": "default-rsi-toolkit/shot-1-640.webp",
+          "caption": "One round: one change, every case evaluated, the scores before and after.",
+          "captionZh": "一轮优化：一处改动、全部用例的评估与前后分数。"
+        },
+        {
+          "src": "default-rsi-toolkit/shot-2.webp",
+          "thumb": "default-rsi-toolkit/shot-2-640.webp",
+          "caption": "The Optimize tab of the Evaluation Center, with the baseline and the target.",
+          "captionZh": "评估中心的「优化」标签页，显示基线分与目标分数。"
+        }
+      ]
+    },
+    "@penguinharness/rsi-workbench": {
+      "screenshots": [
+        {
+          "src": "rsi-workbench/shot-1.webp",
+          "thumb": "rsi-workbench/shot-1-640.webp",
+          "caption": "Describe the capability to test; AI writes and calibrates the Benchmark.",
+          "captionZh": "描述要考察的能力，AI 出题并校准 Benchmark。"
+        },
+        {
+          "src": "rsi-workbench/shot-2.webp",
+          "thumb": "rsi-workbench/shot-2-640.webp",
+          "caption": "Evaluate an agent on a Benchmark from the Evaluate tab.",
+          "captionZh": "在「评估」标签页用 Benchmark 评估一个 Agent。"
+        },
+        {
+          "src": "rsi-workbench/shot-3.webp",
+          "thumb": "rsi-workbench/shot-3-640.webp",
+          "caption": "Scores over time, one line per agent, with every run listed below.",
+          "captionZh": "分数走势：每个 Agent 一条线，下方列出每次运行。"
+        }
+      ]
+    },
+    "@penguinharness/skill-porting": {}
+  }
+}

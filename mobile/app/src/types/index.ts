@@ -1,0 +1,75 @@
+/** The user-facing contracts the mobile app consumes. Field names mirror the ceoSaas
+ * cloud payloads documented in `../CEOBuddy移动版_设计文档_v1.md`; nothing here invents a
+ * second source of truth. */
+
+export interface MediaJson {
+  /** Card hero image (CDN/OSS). */
+  cover?: string;
+  /** Silent auto-playing GIF in the list. Omitted => no player is rendered (anti-black-box rule). */
+  demoGif?: string;
+  /** Detail-page top video. Omitted => the video slot is not rendered. */
+  demoVideo?: string;
+  /** Up to four short selling points. */
+  highlights?: string[];
+  /** Honest boundary note, excerpted from skill_md by the backend. */
+  boundary?: string;
+  /** Scripted demo conversation: one question, one answer, one result card. */
+  demoScript?: DemoScript;
+}
+
+export interface DemoScript {
+  question: string;
+  answer: string;
+  resultCard?: {
+    title: string;
+    detail?: string;
+  };
+}
+
+export interface Capability {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  mediaJson?: MediaJson;
+  /** Whether the current organization has it enabled. */
+  enabled?: boolean;
+  /** Role required to enable it, when the cloud says one applies. */
+  requiredRole?: string;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  /** The user's role in this organization. */
+  role: string;
+  /** active | applying — mirrors memberships/join_requests. */
+  status: string;
+}
+
+export interface Wallet {
+  /** Spendable quota in fen. */
+  balanceFen: number;
+  todayRemainingFen: number;
+}
+
+export interface BootstrapPayload {
+  organizations: Organization[];
+  currentOrgId: string;
+  capabilities: Capability[];
+  wallet: Wallet;
+}
+
+/** One turn in a capability conversation. Local-only until the session endpoint lands. */
+export interface ChatMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+}
+
+export type PayChannel = "wxpay" | "alipay";
+
+export interface RechargeResult {
+  orderNo: string;
+  codeUrl: string;
+}

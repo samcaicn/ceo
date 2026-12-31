@@ -82,6 +82,16 @@ describe("client request", () => {
     expect(client.storage.getToken()).toBe("");
   });
 
+  it("401 优先展示服务端原文", async () => {
+    client.storage.setToken("stale");
+    routeRequests([
+      { url: "/tenant_capabilities", status: 401, data: { message: "登录已过期，请重新绑定" } },
+    ]);
+
+    await expect(client.enableCapability("marketing", true)).rejects.toThrow("登录已过期，请重新绑定");
+    expect(client.storage.getToken()).toBe("");
+  });
+
   it("其他错误状态优先采用服务端 message", async () => {
     routeRequests([{ url: "/tenant_capabilities", status: 400, data: { message: "额度不足" } }]);
     await expect(client.enableCapability("marketing", true)).rejects.toThrow("额度不足");

@@ -247,10 +247,10 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 **四条链路的真实状态**
 | 链路 | 端上 | 端到端 |
 |---|---|---|
-| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（默认 `https://api.ceobuddy.cn/app/v1`，`VITE_API_BASE` 可覆盖） | ❌ 无测试环境/账号，未联调；mock 仅离线兜底 |
+| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（生产 `https://ceosaas-mobile-api.pages.dev/app/v1`，`VITE_API_BASE` 可覆盖） | ✅ **已接通**（2026-12-31 生产只读验收：匿名 bootstrap 返回真实能力目录，401/400 语义与契约一致）；写接口全量验收待测试账号 |
 | 热更新 | ✅ 机制齐备 | ⚠️ 缺线上清单源（`VITE_UPDATE_MANIFEST` 未配），启动检查零请求 |
 | 指纹 | ✅ 本机门禁（SoterAuthentication，生物信息不出设备） | ⚠️ 仅原生基座可用；H5 / 套壳包已在 UI 明示降级（隐藏开关） |
-| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ❌ 动作类接口同样待真实环境 |
+| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ⏳ 接口已随 ceoSaas-mobile-api 上线；全量验收待测试账号（手机收码） |
 
 **本轮修复（2026-12-31）**
 1. **版本号单点化**：以 `package.json` 为唯一来源，经 Vite `define` 注入 `__APP_VERSION__`（launcher 用它做热更基准）；CI 打 APK 时读同一字段写 `versionName`——此前 package 0.1.0 / APK 1.0.0 / 热更基准 0.0.0 三处分裂的问题消除。
@@ -260,7 +260,7 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 8 个接口）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
 
 **剩余缺口（需外部输入或拍板）**
-- ceoSaas 测试环境 URL + 测试账号/邀请码 → 契约冒烟与端到端验收；
+- ceoSaas 测试账号/邀请码（收短信码）→ 写接口（绑定/开通/分享码/支付沙盒）全量验收：`pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1`；
 - 热更清单与素材托管位置（Pages/CDN，§9-B5）→ 发 v1.0.1 演练检测→下载→校验→回滚全链路；
 - 「一机一码」若指**云侧设备身份**（防共享账号），属新功能，需 ceoSaas 配合（§9-B2 扩展），当前本地指纹不应也不会上传生物特征；
 - native 支付 / 推送依赖原生基座（DCloud 授权 + 签名证书），套壳包内 `pay` 的原生分支不可达。

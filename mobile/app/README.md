@@ -34,7 +34,7 @@ cp .env.example .env
 
 | 变量 | 作用 | 缺省行为 |
 |---|---|---|
-| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://api.ceobuddy.cn/app/v1`（`api/client.ts`） |
+| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://ceosaas-mobile-api.pages.dev/app/v1`（生产 Cloudflare Pages 部署，已验证可达；`api/client.ts`） |
 | `VITE_UPDATE_MANIFEST` | 热更清单 URL | 空 = 启动时零请求（不检查更新） |
 
 联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 配 `VITE_UPDATE_MANIFEST` 后发一版新素材演练热更全链路（含回滚）。

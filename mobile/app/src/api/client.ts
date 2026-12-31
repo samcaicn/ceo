@@ -6,7 +6,9 @@ import type { BootstrapPayload, PayChannel, RechargeResult } from "@/types";
  * cloud: this file only moves bytes and keeps a token.
  */
 
-const DEFAULT_BASE = "https://api.ceobuddy.cn/app/v1";
+// ceoSaas user surface. Default is the production Cloudflare Pages deployment of
+// ceosaas-mobile-api (verified reachable); VITE_API_BASE overrides it for staging.
+const DEFAULT_BASE = "https://ceosaas-mobile-api.pages.dev/app/v1";
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? DEFAULT_BASE).replace(/\/$/, "");
 
 const TOKEN_KEY = "ceobuddy.token";
@@ -68,8 +70,13 @@ function sendOnce<T>(path: string, options: RequestOptions, token: string): Prom
           return;
         }
         if (res.statusCode === 401) {
+          // The server states why the session ended ("登录已过期，请重新绑定"); keep its
+          // wording when present and fall back to ours otherwise.
+          const message = (res.data as { message?: unknown } | undefined)?.message;
           storage.clearToken();
-          reject(new Error("登录已过期，请到「我的」重新绑定"));
+          reject(
+            new Error(typeof message === "string" ? message : "登录已过期，请到「我的」重新绑定"),
+          );
           return;
         }
         const payload = res.data as { message?: string } | undefined;

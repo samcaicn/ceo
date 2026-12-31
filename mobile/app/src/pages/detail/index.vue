@@ -4,14 +4,42 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useSessionStore } from "@/store/session";
 import type { Capability } from "@/types";
 import { coverTheme } from "@/components/coverTheme";
+import {
+  loadFavorites,
+  loadRecent,
+  saveFavorites,
+  saveRecent,
+  toggleId,
+  touchRecent,
+} from "@/store/library";
 
 const store = useSessionStore();
 const state = store.state;
 
 const capability = ref<Capability | undefined>(undefined);
+// Device-side library: starring and "recently used" are local preferences, usable by guests.
+const favorites = ref<string[]>(loadFavorites());
+const recent = ref(loadRecent());
+const isFavorite = computed(() => favorites.value.includes(capability.value?.id ?? ""));
+
+function remember(entry: { id: string; name: string }) {
+  const next = touchRecent(recent.value, entry);
+  saveRecent(next);
+  recent.value = next;
+}
 
 function load(id: string | undefined) {
   capability.value = state.capabilities.find((item) => item.id === id);
+  if (capability.value) remember({ id: capability.value.id, name: capability.value.name });
+}
+
+function toggleFavorite() {
+  const target = capability.value;
+  if (!target) return;
+  const next = toggleId(favorites.value, target.id);
+  saveFavorites(next);
+  favorites.value = next;
+  uni.showToast({ title: next.includes(target.id) ? "已收藏" : "已取消收藏", icon: "none" });
 }
 
 onLoad((options) => {
@@ -65,6 +93,9 @@ function openChat() {
         <text class="cover-glyph">{{ glyph }}</text>
       </view>
       <view class="media-scrim" />
+      <view class="fav" :class="{ on: isFavorite }" @tap.stop="toggleFavorite">
+        {{ isFavorite ? "★" : "☆" }}
+      </view>
       <view class="hero-meta">
         <view class="title-row">
           <text class="name">{{ capability.name }}</text>
@@ -152,6 +183,25 @@ function openChat() {
   font-size: 240rpx;
   font-weight: 800;
   color: rgb(255 255 255 / 24%);
+}
+
+.fav {
+  position: absolute;
+  top: calc(24rpx + env(safe-area-inset-top));
+  right: 24rpx;
+  z-index: 2;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: rgb(11 13 18 / 56%);
+  font-size: 44rpx;
+  line-height: 72rpx;
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.fav.on {
+  color: #fbbf24;
 }
 
 .media-scrim {

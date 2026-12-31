@@ -60,6 +60,13 @@ export interface BootstrapPayload {
   wallet: Wallet;
 }
 
+/** One turn in a capability conversation. Local-only until the session endpoint lands. */
+export interface ChatMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+}
+
 export type PayChannel = "wxpay" | "alipay";
 
 export interface RechargeResult {

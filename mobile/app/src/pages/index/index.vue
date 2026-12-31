@@ -4,11 +4,13 @@ import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
 import CapabilityCard from "@/components/CapabilityCard.vue";
 import TabBar, { type TabName } from "@/components/TabBar.vue";
 import { useSessionStore } from "@/store/session";
+import type { Capability } from "@/types";
 
 const store = useSessionStore();
 const state = store.state;
 
 const activeCategory = ref("全部");
+const query = ref("");
 
 onLoad(() => {
   if (!state.bootstrapped) void store.bootstrap();
@@ -19,16 +21,31 @@ onPullDownRefresh(async () => {
   uni.stopPullDownRefresh();
 });
 
+// "已开通" is a cross-category lens, not a capability category of its own.
 const categories = computed(() => {
   const seen = new Set(state.capabilities.map((item) => item.category));
-  return ["全部", ...seen];
+  return ["全部", "已开通", ...seen];
 });
 
-const visible = computed(() =>
-  activeCategory.value === "全部"
-    ? state.capabilities
-    : state.capabilities.filter((item) => item.category === activeCategory.value),
-);
+/** Case-insensitive match over the fields a user would actually remember. */
+function matchesQuery(item: Capability, text: string): boolean {
+  if (!text) return true;
+  const haystack = `${item.name} ${item.category} ${item.description}`.toLowerCase();
+  return haystack.includes(text.toLowerCase());
+}
+
+const visible = computed(() => {
+  const category = activeCategory.value;
+  const text = query.value.trim();
+  return state.capabilities.filter((item) => {
+    if (category === "已开通" && !item.enabled) return false;
+    if (category !== "全部" && category !== "已开通" && item.category !== category) return false;
+    return matchesQuery(item, text);
+  });
+});
+
+const isSearching = computed(() => query.value.trim().length > 0);
+const resultText = computed(() => `找到 ${visible.value.length} 个能力`);
 
 const enabledCount = computed(() => state.capabilities.filter((item) => item.enabled).length);
 
@@ -45,6 +62,18 @@ const currentOrg = computed(
 
 function chooseCategory(category: string) {
   activeCategory.value = category;
+}
+
+function clearQuery() {
+  query.value = "";
+}
+
+/** Offline banner doubles as the retry affordance: one tap re-reads the cloud. */
+function retry() {
+  if (!state.bootstrapped) return;
+  void store.bootstrap().then(() => {
+    if (state.offline) uni.showToast({ title: "仍连不上云端，稍后再试", icon: "none" });
+  });
 }
 
 function openOrgSheet() {
@@ -85,8 +114,8 @@ function navigate(tab: TabName) {
       </view>
     </view>
 
-    <view v-if="state.bootstrapped && state.offline" class="offline-bar">
-      离线示例：当前展示公开演示内容，联网后自动恢复真实数据
+    <view v-if="state.bootstrapped && state.offline" class="offline-bar" @tap="retry">
+      离线示例：当前展示公开演示内容，联网后自动恢复真实数据（点击重试）
     </view>
 
     <view class="stats">
@@ -100,6 +129,17 @@ function navigate(tab: TabName) {
       </view>
     </view>
 
+    <view class="search">
+      <input
+        v-model="query"
+        class="search-input"
+        type="text"
+        confirm-type="search"
+        placeholder="搜索能力名称 / 分类 / 描述"
+      />
+      <text v-if="isSearching" class="search-clear" @tap="clearQuery">✕</text>
+    </view>
+
     <scroll-view scroll-x class="categories">
       <text
         v-for="category in categories"
@@ -111,6 +151,8 @@ function navigate(tab: TabName) {
         {{ category }}
       </text>
     </scroll-view>
+
+    <text v-if="isSearching" class="result-count">{{ resultText }}</text>
 
     <view v-if="isLoading" class="feed">
       <view v-for="n in 3" :key="n" class="skeleton-card">
@@ -231,6 +273,36 @@ function navigate(tab: TabName) {
   background: rgb(251 191 36 / 12%);
   font-size: 22rpx;
   color: #fbbf24;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin: 20rpx 8rpx 0;
+  padding: 0 24rpx;
+  height: 76rpx;
+  border-radius: 999rpx;
+  background: rgb(255 255 255 / 8%);
+}
+
+.search-input {
+  flex: 1;
+  font-size: 26rpx;
+  color: #fff;
+}
+
+.search-clear {
+  padding: 8rpx;
+  font-size: 26rpx;
+  color: #94a3b8;
+}
+
+.result-count {
+  display: block;
+  margin: 16rpx 8rpx 0;
+  font-size: 22rpx;
+  color: #94a3b8;
 }
 
 .categories {

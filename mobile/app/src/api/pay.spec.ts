@@ -32,27 +32,58 @@ describe("rechargeAndPay", () => {
     delete process.env.UNI_PLATFORM;
   });
 
-  it("H5/小程序：不下调原生支付，弹出订单提示", async () => {
+  it("H5/小程序：不下调原生支付，展示订单并如实返回未支付", async () => {
     setPlatform("h5");
 
-    await rechargeAndPay(1990, "wxpay");
+    const result = await rechargeAndPay(1990, "wxpay");
 
-    const modal = uniStub().uni.showModal.mock.calls[0][0] as { title: string; content: string };
+    const modal = uniStub().uni.showModal.mock.calls[0][0] as {
+      title: string;
+      content: string;
+      confirmText: string;
+    };
     expect(modal.title).toBe("请完成支付");
     expect(modal.content).toContain("ORDER-1");
     expect(modal.content).toContain("19.90");
+    expect(modal.content).toContain("https://pay.example/ORDER-1");
+    expect(modal.confirmText).toBe("复制支付链接");
+    expect(result).toEqual({ paid: false, orderNo: "ORDER-1", codeUrl: "https://pay.example/ORDER-1" });
     expect(uniStub().uni.requestPayment).not.toHaveBeenCalled();
+    // No native SDK means no payment happened: never report success on this surface.
+    expect(queryOrderMock).not.toHaveBeenCalled();
   });
 
-  it("App：微信走 requestPayment(orderInfo)，随后轮询订单", async () => {
-    setPlatform("app-plus");
+  it("H5：确认后把支付链接写进剪贴板", async () => {
+    setPlatform("h5");
+    uniStub().uni.showModal.mockImplementation((options) => options.success?.({ confirm: true }));
 
     await rechargeAndPay(1990, "wxpay");
+
+    expect(uniStub().uni.setClipboardData).toHaveBeenCalledWith({
+      data: "https://pay.example/ORDER-1",
+    });
+  });
+
+  it("H5：取消时不复制、不提示成功", async () => {
+    setPlatform("h5");
+    uniStub().uni.showModal.mockImplementation((options) => options.success?.({ confirm: false }));
+
+    const result = await rechargeAndPay(1990, "wxpay");
+
+    expect(result.paid).toBe(false);
+    expect(uniStub().uni.setClipboardData).not.toHaveBeenCalled();
+  });
+
+  it("App：微信走 requestPayment(orderInfo)，随后轮询订单并报告已支付", async () => {
+    setPlatform("app-plus");
+
+    const result = await rechargeAndPay(1990, "wxpay");
 
     const payment = uniStub().uni.requestPayment.mock.calls[0][0] as Record<string, unknown>;
     expect(payment.provider).toBe("wxpay");
     expect(payment.orderInfo).toBe("https://pay.example/ORDER-1");
     expect(queryOrderMock).toHaveBeenCalledWith("ORDER-1");
+    expect(result.paid).toBe(true);
   });
 
   it("App：支付宝走 tradeNO", async () => {

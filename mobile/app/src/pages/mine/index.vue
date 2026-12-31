@@ -6,6 +6,15 @@ import * as client from "@/api/client";
 import { rechargeAndPay } from "@/api/pay";
 import { isAppPlatform, platformName } from "@/api/platform";
 import { runUpdateCheck } from "@/update";
+import {
+  clearRecent,
+  loadFavorites,
+  loadRecent,
+  saveFavorites,
+  saveRecent,
+  touchRecent,
+  type RecentEntry,
+} from "@/store/library";
 import type { PayChannel } from "@/types";
 
 const store = useSessionStore();
@@ -24,6 +33,35 @@ const appVersion = __APP_VERSION__;
 const updateConfigured = Boolean((import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim());
 const apiHost = client.API_BASE.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 const dataSource = computed(() => (state.offline ? "离线演示数据" : "云端实时数据"));
+
+// Device-side library (guest-safe): starred capabilities and the last ones opened.
+const favorites = ref<string[]>(loadFavorites());
+const recent = ref<RecentEntry[]>(loadRecent());
+
+function openDetail(id: string) {
+  const item = state.capabilities.find((entry) => entry.id === id);
+  if (!item) return;
+  const next = touchRecent(recent.value, { id: item.id, name: item.name });
+  saveRecent(next);
+  recent.value = next;
+  uni.navigateTo({ url: `/pages/detail/index?id=${item.id}` });
+}
+
+function favoriteName(id: string) {
+  return state.capabilities.find((item) => item.id === id)?.name ?? id;
+}
+
+function removeFavorite(id: string) {
+  const next = favorites.value.filter((item) => item !== id);
+  saveFavorites(next);
+  favorites.value = next;
+}
+
+function resetRecent() {
+  clearRecent();
+  recent.value = [];
+  uni.showToast({ title: "最近使用已清空", icon: "none" });
+}
 
 const phone = ref("");
 const code = ref("");
@@ -140,9 +178,14 @@ async function pay(tier: { label: string; amountFen: number; gift: string }) {
       const channel: PayChannel = choice.tapIndex === 0 ? "wxpay" : "alipay";
       paying.value = true;
       try {
-        await rechargeAndPay(tier.amountFen, channel);
-        uni.showToast({ title: `${tier.label} 支付成功`, icon: "none" });
-        await store.bootstrap();
+        const result = await rechargeAndPay(tier.amountFen, channel);
+        if (result.paid) {
+          uni.showToast({ title: `${tier.label} 支付成功`, icon: "none" });
+          await store.bootstrap();
+        } else {
+          // H5 / 小程序：只创建了订单，不能说“已支付”。
+          uni.showToast({ title: "订单已创建，支付完成后自动到账", icon: "none" });
+        }
       } catch (error) {
         uni.showToast({
           title: error instanceof Error ? error.message : "支付未完成",
@@ -227,6 +270,28 @@ function navigate(tab: TabName) {
       </view>
       <view v-if="enabledCapabilities.length" class="chips">
         <text v-for="item in enabledCapabilities" :key="item.id" class="chip">{{ item.name }}</text>
+      </view>
+    </view>
+
+    <!-- Device-side library: both lists work for guests and survive restarts. -->
+    <view class="card">
+      <text class="card-title">我的收藏</text>
+      <view v-for="id in favorites" :key="id" class="line" @tap="openDetail(id)">
+        <text class="line-name">{{ favoriteName(id) }}</text>
+        <text class="line-action" @tap.stop="removeFavorite(id)">✕</text>
+      </view>
+      <text v-if="!favorites.length" class="hint">还没有收藏。到能力详情页点「☆ 收藏」，常用能力会收在这里。</text>
+    </view>
+
+    <view v-if="recent.length" class="card">
+      <view class="card-head">
+        <text class="card-title">最近使用</text>
+        <text class="link" @tap="resetRecent">清空</text>
+      </view>
+      <view class="chips">
+        <text v-for="item in recent" :key="item.id" class="chip" @tap="openDetail(item.id)">
+          {{ item.name || item.id }}
+        </text>
       </view>
     </view>
 
@@ -476,11 +541,46 @@ function navigate(tab: TabName) {
   color: #e5e7eb;
 }
 
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-head .card-title {
+  margin-bottom: 0;
+}
+
+.link {
+  font-size: 24rpx;
+  color: #93c5fd;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-top: 1rpx solid rgb(255 255 255 / 8%);
+}
+
+.line-name {
+  font-size: 26rpx;
+  color: #e5e7eb;
+}
+
+.line-action {
+  padding: 4rpx 12rpx;
+  font-size: 24rpx;
+  color: #94a3b8;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 12rpx;
-  margin-top: 8rpx;
+  margin-top: 16rpx;
 }
 
 .chip {

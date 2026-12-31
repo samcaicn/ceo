@@ -5,28 +5,39 @@ import MarkdownText from "@/components/MarkdownText.vue";
 import TabBar from "@/components/TabBar.vue";
 import { useSessionStore } from "@/store/session";
 import * as client from "@/api/client";
+import { clearThread, loadThread, saveThread } from "@/store/threads";
+import type { ChatMessage } from "@/types";
 
 const store = useSessionStore();
 const state = store.state;
 
-interface Message {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-}
-
 const capabilityName = ref("");
 const capabilityId = ref("");
-const messages = ref<Message[]>([]);
+const messages = ref<ChatMessage[]>([]);
 const draft = ref("");
 const sending = ref(false);
 let nextId = 1;
+
+/** Persist the thread so leaving and returning does not lose the conversation. */
+function persist() {
+  if (!capabilityId.value) return;
+  saveThread(capabilityId.value, messages.value);
+}
+
+function resetThread() {
+  messages.value = [];
+  nextId = 1;
+  if (capabilityId.value) clearThread(capabilityId.value);
+  uni.showToast({ title: "本次对话已清空", icon: "none" });
+}
 
 onLoad((options) => {
   const name = (options as { name?: string }).name;
   const id = (options as { id?: string }).id;
   capabilityName.value = decodeURIComponent(name ?? "");
   capabilityId.value = id ?? "";
+  messages.value = loadThread(capabilityId.value);
+  nextId = messages.value.reduce((max, item) => Math.max(max, item.id), 0) + 1;
 });
 
 // One concrete question beats an empty input box: the capability's own demo question, sent as
@@ -59,6 +70,7 @@ async function send() {
   draft.value = "";
   sending.value = true;
   scrollToBottom();
+  persist();
 
   try {
     // The real path is a streaming POST to the session endpoint with the capability context;
@@ -76,6 +88,7 @@ async function send() {
         : "还没连上云端。先到「我的」完成绑定，再带着能力语境开聊。",
     });
     scrollToBottom();
+    persist();
   } finally {
     sending.value = false;
   }
@@ -102,6 +115,11 @@ function navigate(tab: "index" | "chat" | "mine") {
 
     <view v-if="!state.token" class="guest-tip">
       你在以游客身份浏览演示。到「我的」绑定身份后，才能带着能力开聊。
+    </view>
+
+    <view v-if="messages.length" class="thread-head">
+      <text class="thread-count">本次对话 {{ messages.length }} 条（保存在本机）</text>
+      <text class="link" @tap="resetThread">清空</text>
     </view>
 
     <scroll-view scroll-y class="thread">
@@ -181,6 +199,23 @@ function navigate(tab: "index" | "chat" | "mine") {
   font-size: 24rpx;
   line-height: 1.4;
   color: #bfdbfe;
+}
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 24rpx 0;
+}
+
+.thread-count {
+  font-size: 22rpx;
+  color: #64748b;
+}
+
+.link {
+  font-size: 24rpx;
+  color: #93c5fd;
 }
 
 .thread {

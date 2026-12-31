@@ -2,7 +2,7 @@
 
 设计文档：[CEOBuddy移动版_设计文档_v1.md](../CEOBuddy移动版_设计文档_v1.md) ｜ 选型依据：[开源参考项目筛选_v1.md](../开源参考项目筛选_v1.md)
 
-一个**面向用户的瘦客户端**：能力大厅 / 能力详情（对话式演示 + 结果卡）/ 对话 / 我的（账户概览、绑定、8 位邀请码、我的分享码、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/app/v1/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
+一个**面向用户的瘦客户端**：能力大厅（搜索 + 分类 + 已开通筛选）/ 能力详情（对话式演示 + 结果卡 + 收藏）/ 对话（本地记录）/ 我的（账户概览、绑定、8 位邀请码、我的分享码、收藏与最近使用、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/app/v1/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
 
 ## 运行
 
@@ -85,7 +85,7 @@ src/
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 64 例，覆盖六处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、分享码铸取/兑换）、`api/pay`（H5/小程序提示路径 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 81 例，覆盖八处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、分享码铸取/兑换）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 

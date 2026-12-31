@@ -242,7 +242,7 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 - 端：大厅 / 详情（对话式演示）/ 对话 / 我的四页 + TabBar；session 状态机；`api/client` 契约层（重试、并发 GET 合并、token 生命周期）；游客只读 + mock 兜底；启动缓存（断网优先上次真实数据）。
 - 热更：对齐 `weauto/updater.py`——先备份后应用、sha256 校验、rejected 锁定、`restoreUpdate()` 回滚、流式下载进度；清单地址由 `VITE_UPDATE_MANIFEST` 注入（未配置零请求）；用户数据键不入状态（SKIP_FILES 契约）。
 - CI：四条铁律入档；每 PR 产 H5、微信小程序包、WebView 套壳 APK（artifact `ceobuddy-apk`，debug 签名，aapt2/d8/apksigner 全手工流水线）；原生云包 job（`ceobuddy-apk-native`）预留，secrets 缺失显式报错。
-- 测试：64 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
+- 测试：81 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
 - 使用门槛：**无需手机号登录**——身份绑定是可选增强，游客即可浏览能力大厅、组织、钱包与设置（§3.1）。
 
 **四条链路的真实状态**
@@ -261,6 +261,7 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 8 个接口）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
 
 6. **「我的」页补全（v1.2.0）**：账户概览（身份/当前组织·角色/已开通能力数/数据来源）、离线演示横幅、「版本与更新」卡（版本号、运行平台、接口环境、热更清单状态 + 检查更新/刷新数据）；全部内容对游客可见，绑定入口保留但不作为使用前提。
+7. **使用体验补强（v1.3.0）**：大厅搜索（名称/分类/描述）+「已开通」筛选 + 离线横幅点击重试；能力详情收藏（☆/★）与最近使用（本机持久化，存储在用户数据键，不入热更状态）；「我的」同步展示收藏/最近使用并可清空；对话按能力本地存线程（最多 100 条、可清空）；H5/小程序支付只建订单并如实返回未支付、可复制支付链接（不再误报“支付成功”）。
 
 **剩余缺口（需外部输入或拍板）**
 - 绑定/分享码/支付等写接口已上线，如需全量联调可提供测试环境或邀请码：`pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1`；

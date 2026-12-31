@@ -1,11 +1,19 @@
 /**
- * Platform adapter for the hot-update core (`./updater`). The manifest URL is opt-in via
- * `VITE_UPDATE_MANIFEST`; until operations publishes one the app performs zero requests,
- * so wiring this into launch changes nothing for today's users.
+ * Platform adapter for the hot-update core (`./updater`) plus feed resolution.
+ *
+ * Manifest URL precedence:
+ *   1. `VITE_UPDATE_MANIFEST` when non-empty — staging host or an emergency switch;
+ *   2. `<UPDATE_FEED>/<currentVersion>/version.json` — production feed, matched to the running
+ *      version, so no per-release configuration is needed;
+ *   3. `""` when neither applies — checks disabled (tests / offline demos).
+ *
+ * A future version whose manifest is not published yet simply reports `failed`, silently;
+ * the device keeps running its bundled payload either way.
  *
  * User-data keys (token / phone / org / fingerprint / demo) are outside the update state —
  * weauto's SKIP_FILES rule, enforced structurally: a rollback rewrites only `STATE_KEY`.
  */
+import { UPDATE_FEED } from "./feed";
 import {
   checkForUpdate,
   EMPTY_UPDATE_STATE,
@@ -14,16 +22,33 @@ import {
   type UpdateState,
 } from "./updater";
 
-const MANIFEST_URL = (import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim();
+const ENV_MANIFEST = (import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim();
 const STATE_KEY = "ceobuddy.update.state";
+
+/** The manifest this build should consult; empty string means “checks disabled”. */
+export function manifestUrl(currentVersion: string): string {
+  if (ENV_MANIFEST) return ENV_MANIFEST;
+  const feed = UPDATE_FEED.replace(/\/$/, "");
+  return feed && currentVersion ? `${feed}/${currentVersion}/version.json` : "";
+}
+
+function isPayload(value: unknown): value is UpdateState["applied"] {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as { version?: unknown; assets?: unknown };
+  return (
+    typeof payload.version === "string" &&
+    typeof payload.assets === "object" &&
+    payload.assets !== null
+  );
+}
 
 export function loadUpdateState(): UpdateState {
   const raw = uni.getStorageSync(STATE_KEY) as Partial<UpdateState> | "" | null;
   if (!raw || typeof raw !== "object") return { ...EMPTY_UPDATE_STATE };
   return {
-    applied: raw.applied ?? null,
-    backup: raw.backup ?? null,
-    rejected: raw.rejected ?? null,
+    applied: isPayload(raw.applied) ? raw.applied : null,
+    backup: isPayload(raw.backup) ? raw.backup : null,
+    rejected: typeof raw.rejected === "string" ? raw.rejected : null,
   };
 }
 
@@ -31,13 +56,20 @@ function persist(state: UpdateState): void {
   uni.setStorageSync(STATE_KEY, state);
 }
 
-/** Returns null when no manifest is configured — the common, request-free path. */
+/** Returns null when checks are disabled (no feed and no env override). */
 export function runUpdateCheck(currentVersion: string): Promise<UpdateOutcome | null> {
-  if (!MANIFEST_URL) return Promise.resolve(null);
+  const url = manifestUrl(currentVersion);
+  if (!url) return Promise.resolve(null);
+  const stored = loadUpdateState();
+  // First successful update must still leave a rollback point. Seed the running app
+  // version as the baseline payload when storage has never recorded an applied state.
+  const state: UpdateState = stored.applied
+    ? stored
+    : { ...stored, applied: { version: currentVersion, assets: {} } };
   return checkForUpdate({
-    manifestUrl: MANIFEST_URL,
+    manifestUrl: url,
     currentVersion,
-    state: loadUpdateState(),
+    state,
     saveState: persist,
   });
 }

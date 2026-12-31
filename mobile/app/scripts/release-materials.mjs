@@ -7,14 +7,15 @@
  *
  * Produces:
  *   <out>/version.json          { version, minVersion?, force?, changelog?, assets[{url,sha256}] }
- *   <out>/assets/**             byte-for-byte copies of the source files
+ *   <out>/<source tree>         byte-for-byte mirror of --dir (index.html + assets/**), so the
+ *                               absolute asset URLs land where index.html already points
  *
  * Host <out> on any static store (CDN / object storage / GitHub Pages), then point the app at
  * it with VITE_UPDATE_MANIFEST=<public URL>/version.json. The updater downloads each asset,
  * verifies the sha256, backs up the previous payload and applies the new one.
  */
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 
 function arg(name, fallback) {
@@ -51,14 +52,19 @@ if (files.length === 0) {
   process.exit(2);
 }
 
-await mkdir(join(outDir, "assets"), { recursive: true });
+// Clean first: a second run with new hashes must not leave the previous build's files behind
+// (stale entries would still download-and-verify but never get requested).
+await rm(outDir, { recursive: true, force: true });
+await mkdir(outDir, { recursive: true });
 
 const assets = [];
 for (const file of files) {
+  // Mirror the source tree exactly (index.html + assets/**), because the manifest URLs are
+  // absolute and must land where index.html already points: <host>/assets/<file>.
   const rel = relative(sourceDir, file).split(sep).join("/");
   const bytes = await readFile(file);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  await cp(file, join(outDir, "assets", rel), { recursive: true });
+  await cp(file, join(outDir, rel), { recursive: true });
   assets.push({ url: `${baseUrl}/${rel}`, sha256 });
 }
 

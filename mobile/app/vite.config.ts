@@ -1,4 +1,6 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // @dcloudio/vite-plugin-uni is CommonJS; Vite's config bundler resolves the default import to
@@ -18,8 +20,60 @@ const pkg = require("./package.json") as { version: string };
 // UnoCSS is deliberately not wired in yet: its config loader hands a bare `C:\...` path to
 // Node's ESM loader on Windows and aborts the build (the styles here are plain SCSS). On a
 // POSIX checkout it can be added with one line: `(await import('unocss/vite')).default().
+// 发布到 Cloudflare Pages（ceobuddy-mobile）时，随 H5 产物一并生成：
+//   functions/api/[[path]].js —— 同域 `/api/*` 经 Service Binding 转发到移动后端 Worker；
+//   wrangler.toml —— 声明 API binding（ceosaas-mobile-api）。
+// 这样 `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 一步即可保持
+// `https://ceobuddy-mobile.pages.dev/api` 可用，不需要手工维护第二份部署目录。
+const PAGES_API_PROXY = `// /api/* —— 移动端 H5 同域入口：经 Service Binding 转发到 ceosaas-mobile-api Worker。
+// 后端路由按 \`/api\` 前缀归一化（apps/mobile-api/src/types.ts），此处保留原路径即可。
+export async function onRequest({ request, env }) {
+  const url = new URL(request.url);
+  const method = request.method.toUpperCase();
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  const res = await env.API.fetch(
+    new Request(\`https://ceosaas-mobile-api.internal\${url.pathname}\${url.search}\`, {
+      method,
+      headers: request.headers,
+      body: hasBody ? request.body : undefined,
+      redirect: 'manual',
+    }),
+  );
+  const out = new Headers();
+  res.headers.forEach((v, k) => {
+    if (k === 'content-encoding' || k === 'transfer-encoding') return; // 交由边缘重新编码
+    out.set(k, v);
+  });
+  out.set('cache-control', 'no-store');
+  return new Response(res.body, { status: res.status, headers: out });
+}
+`;
+
+const PAGES_WRANGLER_TOML = `# 移动端 H5 Pages 部署配置（生产入口 https://ceobuddy-mobile.pages.dev）。
+# /api/* 由 functions/api/[[path]].js 经 Service Binding 转发到移动后端 Worker。
+name = "ceobuddy-mobile"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-31"
+
+[env.production]
+[[env.production.services]]
+binding = "API"
+service = "ceosaas-mobile-api"
+`;
+
+const emitPagesApiProxy = {
+  name: 'emit-pages-api-proxy',
+  closeBundle() {
+    const outDir = resolve('dist/build/h5');
+    if (!existsSync(outDir)) return;
+    mkdirSync(resolve(outDir, 'functions/api'), { recursive: true });
+    writeFileSync(resolve(outDir, 'functions/api/[[path]].js'), PAGES_API_PROXY);
+    writeFileSync(resolve(outDir, 'wrangler.toml'), PAGES_WRANGLER_TOML);
+  },
+};
+
 export default defineConfig({
-  plugins: [uni()],
+  plugins: [uni(), emitPagesApiProxy],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

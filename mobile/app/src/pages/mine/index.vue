@@ -5,7 +5,7 @@ import { useSessionStore } from "@/store/session";
 import * as client from "@/api/client";
 import { rechargeAndPay } from "@/api/pay";
 import { isAppPlatform, platformName } from "@/api/platform";
-import { runUpdateCheck } from "@/update";
+import { manifestUrl, runUpdateCheck } from "@/update";
 import {
   clearRecent,
   loadFavorites,
@@ -30,7 +30,18 @@ const currentOrg = computed(() =>
   state.organizations.find((org) => org.id === state.currentOrgId),
 );
 const appVersion = __APP_VERSION__;
-const updateConfigured = Boolean((import.meta.env.VITE_UPDATE_MANIFEST ?? "").trim());
+// 手机号 / 短信绑定入口暂时下线：保留实现与单测，便于后续恢复；SSO 登录不受影响。
+const phoneBindingEnabled = false;
+const updateManifest = manifestUrl(appVersion);
+const updateConfigured = Boolean(updateManifest);
+// Shows which host the launch check reads (production feed unless overridden by env).
+const updateHost = computed(() => {
+  try {
+    return new URL(updateManifest).host;
+  } catch {
+    return "";
+  }
+});
 const apiHost = client.API_BASE.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 const dataSource = computed(() => (state.offline ? "离线演示数据" : "云端实时数据"));
 
@@ -295,7 +306,8 @@ function navigate(tab: TabName) {
       </view>
     </view>
 
-    <view v-if="!state.phone" class="card">
+    <!-- 手机号 / 短信绑定暂时下线：把 phoneBindingEnabled 改回 true 即可恢复。 -->
+    <view v-if="phoneBindingEnabled && !state.phone" class="card">
       <text class="card-title">绑定身份</text>
       <input v-model="phone" class="field" type="number" placeholder="手机号" maxlength="11" />
       <view class="row">
@@ -303,6 +315,9 @@ function navigate(tab: TabName) {
         <button class="mini" @tap="requestSms">获取验证码</button>
       </view>
       <button class="primary" @tap="bind">绑定</button>
+    </view>
+    <view v-if="!phoneBindingEnabled && !state.phone" class="card">
+      <text class="card-title">绑定身份</text>
       <button class="ghost" @tap="sso">一键登录（SSO）</button>
     </view>
 
@@ -376,7 +391,9 @@ function navigate(tab: TabName) {
       </view>
       <view class="kv">
         <text class="kv-key">热更清单</text>
-        <text class="kv-value">{{ updateConfigured ? "已配置" : "未配置（整包发布）" }}</text>
+        <text class="kv-value">
+          {{ updateConfigured ? `已配置 · ${updateHost}` : "未配置（整包发布）" }}
+        </text>
       </view>
       <view class="actions">
         <button class="mini" @tap="checkUpdate">检查更新</button>

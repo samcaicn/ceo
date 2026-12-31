@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import * as client from "@/api/client";
-import { lastRequest, resetUniStub, routeRequests, uniStub } from "@/test/helpers";
+import { forgetDeviceIdentityCache, setSecureAnchor } from "@/device/identity";
+import { lastRequest, primeDeviceCredentials, resetUniStub, routeRequests, uniStub } from "@/test/helpers";
 import type { RequestOptionsLike } from "@/test/helpers";
 
 describe("client storage", () => {
@@ -47,7 +48,10 @@ describe("client storage", () => {
 });
 
 describe("client request", () => {
-  beforeEach(resetUniStub);
+  beforeEach(() => {
+    resetUniStub();
+    primeDeviceCredentials();
+  });
 
   it("拼接基础地址、默认 GET，并携带 token", async () => {
     client.storage.setToken("tok-1");
@@ -176,5 +180,114 @@ describe("client request", () => {
     expect(result.organizations[0].name).toBe("新组织");
     expect(lastRequest().method).toBe("POST");
     expect(lastRequest().data).toEqual({ code: "12345678" });
+  });
+});
+
+describe("设备身份注册（R0）", () => {
+  beforeEach(() => {
+    resetUniStub();
+    forgetDeviceIdentityCache();
+    setSecureAnchor(null);
+    uniStub().uni.getSystemInfoSync.mockReturnValue({ platform: "android", model: "Pixel 8" });
+  });
+
+  it("设备凭证未写入时为空，注册时间戳为 0", () => {
+    expect(client.storage.getDeviceId()).toBe("");
+    expect(client.storage.getDeviceToken()).toBe("");
+    expect(client.storage.getDeviceRegisteredAt()).toBe(0);
+  });
+
+  it("启动注册：POST /devices/register，云端 device_id/token 落盘", async () => {
+    routeRequests([
+      { url: "/devices/register", data: { device_id: "dev_cloud", device_token: "mbd1.x", created: true } },
+    ]);
+
+    const result = await client.ensureDeviceRegistration();
+
+    expect(result).toEqual({ deviceId: "dev_cloud", deviceToken: "mbd1.x", created: true });
+    expect(client.storage.getDeviceId()).toBe("dev_cloud");
+    expect(client.storage.getDeviceToken()).toBe("mbd1.x");
+    expect(client.storage.getDeviceRegisteredAt()).toBeGreaterThan(0);
+
+    const sent = lastRequest();
+    expect(sent.method).toBe("POST");
+    expect(sent.url).toBe(`${client.API_BASE}/devices/register`);
+    expect(typeof (sent.data as Record<string, unknown>).fingerprint).toBe("string");
+    expect((sent.data as Record<string, unknown>).platform).toBe("android");
+    expect((sent.data as Record<string, unknown>).model).toBe("Pixel 8");
+    // 注册请求本身不带设备头；此时还没有凭证。
+    expect(sent.header?.["X-Device-Id"]).toBeUndefined();
+  });
+
+  it("7 天内已有凭证时复用，不重复注册", async () => {
+    client.storage.setDeviceId("dev_cached");
+    client.storage.setDeviceToken("mbd1.cached");
+    client.storage.setDeviceRegisteredAt(Date.now());
+
+    await expect(client.ensureDeviceRegistration()).resolves.toEqual({
+      deviceId: "dev_cached",
+      deviceToken: "mbd1.cached",
+      created: false,
+    });
+    expect(uniStub().uni.request).not.toHaveBeenCalled();
+  });
+
+  it("已绑定会话的请求携带同一设备头", async () => {
+    client.storage.setDeviceId("dev_auth");
+    client.storage.setDeviceToken("mbd1.auth");
+    client.storage.setDeviceRegisteredAt(Date.now());
+    client.storage.setToken("tok-auth");
+    routeRequests([{ url: "/tenant_capabilities", data: { ok: true } }]);
+
+    await client.enableCapability("marketing", true);
+
+    expect(lastRequest().header?.Authorization).toBe("Bearer tok-auth");
+    expect(lastRequest().header?.["X-Device-Id"]).toBe("dev_auth");
+    expect(lastRequest().header?.["X-Device-Token"]).toBe("mbd1.auth");
+  });
+
+  it("绑定请求即使无 token 也先注册并携带设备头", async () => {
+    routeRequests([
+      { url: "/devices/register", data: { device_id: "dev_bind", device_token: "mbd1.bind", created: true } },
+      { url: "/auth/bind", data: { token: "tok-new" } },
+    ]);
+
+    await client.bindPhone("13800000000", "123456");
+
+    const sent = lastRequest();
+    expect(sent.url).toBe(`${client.API_BASE}/auth/bind`);
+    expect(sent.header?.Authorization).toBeUndefined();
+    expect(sent.header?.["X-Device-Id"]).toBe("dev_bind");
+    expect(sent.header?.["X-Device-Token"]).toBe("mbd1.bind");
+  });
+
+  it("409 冲突：清掉旧 id 后按指纹重新签到，恢复云端原设备", async () => {
+    client.storage.setDeviceId("dev_stale");
+    client.storage.setDeviceToken("mbd1.stale");
+    let calls = 0;
+    const bodies: Array<Record<string, unknown>> = [];
+    uniStub().uni.request.mockImplementation((options: RequestOptionsLike) => {
+      calls += 1;
+      const data = options.data as Record<string, unknown>;
+      bodies.push(data);
+      if (calls === 1) {
+        options.success?.({ statusCode: 409, data: { message: "设备标识冲突" } });
+        return;
+      }
+      options.success?.({
+        statusCode: 200,
+        data: { device_id: "dev_original", device_token: "mbd1.recovered", created: false },
+      });
+    });
+
+    await expect(client.ensureDeviceRegistration(true)).resolves.toMatchObject({
+      deviceId: "dev_original",
+      created: false,
+    });
+
+    expect(calls).toBe(2);
+    expect(bodies[0]).toMatchObject({ device_id: "dev_stale" });
+    expect(bodies[1]).not.toHaveProperty("device_id");
+    expect(client.storage.getDeviceId()).toBe("dev_original");
   });
 });

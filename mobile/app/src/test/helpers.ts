@@ -26,6 +26,7 @@ interface UniStub {
     startSoterAuthentication: MockFn;
     requestPayment: MockFn;
     setClipboardData: MockFn;
+    getSystemInfoSync: MockFn;
   };
 }
 
@@ -45,6 +46,7 @@ const UNI_METHODS = [
   "startSoterAuthentication",
   "requestPayment",
   "setClipboardData",
+  "getSystemInfoSync",
 ] as const;
 
 /** Clear stored values and call history between tests. */
@@ -72,6 +74,15 @@ export function routeRequests(rules: RouteRule[]): void {
     }
     options.success?.({ statusCode: hit.status ?? 200, data: hit.data });
   });
+}
+
+/** Mark the install as having a fresh cloud device credential so request tests exercise the
+ * real endpoint without an intervening `/devices/register` flight. */
+export function primeDeviceCredentials(id = "dev_test", token = "mbd1.test"): void {
+  const stub = uniStub();
+  stub.storage.set("ceobuddy.device.id", id);
+  stub.storage.set("ceobuddy.device.token", token);
+  stub.storage.set("ceobuddy.device.registered-at", Date.now());
 }
 
 export function lastRequest(): RequestOptionsLike {

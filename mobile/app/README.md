@@ -2,7 +2,7 @@
 
 设计文档：[CEOBuddy移动版_设计文档_v1.md](../CEOBuddy移动版_设计文档_v1.md) ｜ 选型依据：[开源参考项目筛选_v1.md](../开源参考项目筛选_v1.md)
 
-一个**面向用户的瘦客户端**：能力大厅（搜索 + 分类 + 已开通筛选）/ 能力详情（对话式演示 + 结果卡 + 收藏）/ 对话（本地记录）/ 我的（账户概览、绑定、8 位邀请码、我的分享码、收藏与最近使用、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/app/v1/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
+一个**面向用户的瘦客户端**：能力大厅（搜索 + 分类 + 已开通筛选）/ 能力详情（对话式演示 + 结果卡 + 收藏）/ 对话（本地记录）/ 我的（账户概览、绑定、8 位邀请码、我的分享码、收藏与最近使用、指纹、钱包、版本与更新）。所有内容直连 ceoSaas 云端（`/api/*`），**无需手机号登录**即可只读浏览，绑定是可选增强。
 
 ## 运行
 
@@ -22,7 +22,32 @@ pnpm build:h5        # → dist/build/h5
 pnpm build:mp-weixin # → dist/build/mp-weixin
 ```
 
-CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK（CI 默认产出 WebView 套壳包 `ceobuddy-apk`）；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ 原生基座包（`ceobuddy-apk-native`）依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
+CI（`.github/workflows/mobile-ci.yml`）遵循四条铁律：① 合并只走分支 + PR，main 不直推；② 每个 PR 必须产出可分发的移动端产物——H5、微信小程序包（`ceobuddy-mp-weixin`）、Android APK（CI 默认产出 WebView 套壳包 `ceobuddy-apk`，内置 `native/android/` 的卸载抗丢失设备锚点）；③ `install → test → typecheck → build:h5 → build:mp-weixin` 全绿才算通过；④ 原生基座包（`ceobuddy-apk-native`）依赖 DCloud 离线打包授权与签名密钥（外部输入），默认由仓库变量 `MOBILE_OFFLINE_PACK` 关闭，开启后缺任何前置项都**显式报错**，不静默变绿。
+
+## 线上地址（已上线）
+
+| 用途 | 地址 |
+|---|---|
+| H5 应用 | https://ceobuddy-mobile.pages.dev/ |
+| 热更源 | https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json |
+| ceoSaas API | https://ceobuddy-mobile.pages.dev/api（移动端同域 Pages Function → Service Binding，已验证） |
+
+发布流程：① `pnpm build:h5`（版本号自动写入包名与清单路径；同时生成 `functions/api/[[path]].js` 同域代理与 `wrangler.toml` 的 `API` Service Binding 声明）；② `pnpm release:materials --dir dist/build/h5 --version <v> --base-url https://ceobuddy-updates.pages.dev/ceobuddy/<v>`；③ `wrangler pages deploy <out> --project-name ceobuddy-updates` 传热更源；④ `wrangler pages deploy dist/build/h5 --project-name ceobuddy-mobile` 发应用。端上默认请求唯一入口 `https://ceobuddy-mobile.pages.dev/api`，无需额外配置。
+
+## 设备指纹与一机一码（卸载重装口径）
+
+云端已上线 `POST /devices/register`（幂等，按指纹返回同一 `device_id`）。端上在启动时静默注册，之后把 `X-Device-Id` / `X-Device-Token` 成对带在需要设备身份的请求上；绑定/SSO 会把 `device_id` bake 进会话。设备令牌 30 天有效，端上每 7 天续签一次。
+
+**标识本身不含任何硬件身份**：本地生成随机 v4 UUID，上传的是 `sha256(应用盐 | 平台 | 稳定信号)`；不上传 IMEI、IMSI、MAC、ANDROID_ID、序列号、IDFA、IDFV 或生物信息。Android 可用时优先读取 **OAID**（MSA 匿名标识，用户可在系统设置重置），且只把它的一向哈希发给云；OAID 不可用时回退到本地 UUID。
+
+| 平台 | 卸载重装后是否一致 | 机制 |
+|---|---|---|
+| Android · CI WebView 套壳包 | ✅ | 本地 UUID 同时镜像到公共 `Download/CEOBuddy/ceobuddy-device.json`（`native/android/DeviceAnchor.java` 经 MediaStore 读写，CI 已装入 APK）；重装后恢复同一 UUID → 同一指纹 → 同一云设备记录（令牌重签）。用户手动删除该文件或换机则视为新设备。 |
+| Android · uni-app 原生基座 | ✅（有 OAID 时） | `plus.device.getOAID` 驱动的指纹跨安装稳定；基座不提供 OAID 时需按同一锚点协议接入 MediaStore/UTS 插件，否则回退为普通本地 UUID。 |
+| iOS | ⚠️ 未承诺 | 工程内没有 iOS 打包链路，`window.KeychainBridge` 只是预留协议；Apple 不保证 Keychain 条目在删除 App 后仍保留（DTS 281900022），设备一致性靠账号绑定恢复。 |
+| H5 / 微信小程序 | 按浏览器/微信存储 | 无“卸载”语义；同一浏览器/storage 不变即一致，清理站点数据或无痕模式会视为新设备。 |
+
+隐私边界：OAID 原文不落盘（读取后立即参与哈希）、不上传；应用盐只是本地常量，用于避免与其它 App 的指纹碰撞，不是保密密钥。锚点文件只含一个 UUID，不含账号、token 或业务数据。
 
 ## 联调环境（.env）
 
@@ -34,18 +59,20 @@ cp .env.example .env
 
 | 变量 | 作用 | 缺省行为 |
 |---|---|---|
-| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://ceosaas-mobile-api.pages.dev/app/v1`（生产 Cloudflare Pages 部署，已验证可达；`api/client.ts`） |
-| `VITE_UPDATE_MANIFEST` | 热更清单 URL | 空 = 启动时零请求（不检查更新） |
+| `VITE_API_BASE` | ceoSaas 用户面地址 | 默认 `https://ceobuddy-mobile.pages.dev/api`（移动端同域入口，已验证可达；`api/client.ts`） |
+| `VITE_UPDATE_MANIFEST` | 热更清单 URL 覆盖 | 留空 = 用默认生产热更源（按版本拼接）；设为非空 URL 换到其它源 |
 
-联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 配 `VITE_UPDATE_MANIFEST` 后发一版新素材演练热更全链路（含回滚）。
+联调 checklist（首次对真实环境）：① 填好 `VITE_API_BASE`；② 浏览器/H5 先验匿名只读 `/mobile/bootstrap`；③ 需要时用测试账号走 bind → 开通能力 → 加入组织（8 位码）→ 充值沙盒；④ 断网验证 mock 兜底与缓存展示；⑤ 按上文发布流程发一版素材，演练检测→下载→校验→回滚全链路（当前生产热更源已上线）。
+
+注：短信 / 手机号绑定入口暂时下线（`phoneBindingEnabled = false`，实现与单测保留），SSO 与游客浏览不受影响；「我的」页其余信息无需登录即可查看。
 
 **工具链（`scripts/`，零依赖 Node 脚本）**
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 8 个接口），端上 `VITE_API_BASE=http://127.0.0.1:8787/app/v1` 即可全流程演示 |
-| `pnpm smoke:saas [base]` | 契约冒烟：对 mock 自测或对真环境验收（9 步全绿即联调就绪） |
-| `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀>` | 生成热更清单 `version.json` + `assets/**`（含 sha256）；托管后配 `VITE_UPDATE_MANIFEST` 即生效 |
+| `pnpm mock:saas [port]` | 起本地伪后端（实现《ceoSaas接口需求_v1》全部 9 个接口，含匿名设备注册），端上 `VITE_API_BASE=http://127.0.0.1:8787/api` 即可全流程演示 |
+| `pnpm smoke:saas [base]` | 契约冒烟：对 mock 自测或对真环境验收（10 步全绿即联调就绪） |
+| `pnpm release:materials --dir <目录> --version <版本> --base-url <URL前缀>` | 生成热更清单 `version.json` + `assets/**`（含 sha256）；托管到默认热更源对应路径即生效（无需配 env） |
 
 ## 拿到 APK
 
@@ -70,6 +97,7 @@ src/
   api/platform.ts  运行时平台判断（App / H5 / 小程序），供支付分支与测试替换
   api/pay.ts       native 支付（code_url → 微信/支付宝收银台，服务端回调为准）
   api/mock.ts      公开只读兜底数据（离线/未连通时游客仍可逛）
+  device/           identity.ts（本地 UUID/OAID/指纹/锚点协议）+ sha256.ts + 单测
   store/session.ts 唯一前端状态；游客会话可读，动作需 token
   components/      CapabilityCard / TabBar / MarkdownText + markdown.ts（行内解析纯函数）
   pages/           index(大厅) detail(详情+演示) chat(对话) mine(我的)
@@ -77,6 +105,7 @@ src/
   types/           与后端字段一一对应的类型（media_json、demoScript…）
   update/          §5.4 热更（抄 weauto/updater.py）：清单 → 流式下载(进度) → sha256 →
                    先备份旧包 → 应用 → 失败/篡改自动回滚；用户数据键不入状态，回滚零损伤
+native/android/    CI WebView 套壳原生源码：MainActivity + DeviceAnchor（MediaStore 抗卸载锚点）
 ```
 
 ## 测试
@@ -85,7 +114,7 @@ src/
 pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 ```
 
-逻辑层单测共 81 例，覆盖八处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、分享码铸取/兑换）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
+逻辑层单测共 105 例，覆盖十一处易错点：`parseInlineMarkdown`（气泡粗体/代码切分）、`api/client`（地址拼接、401 清 token、错误归一化、并发相同 GET 合并为一次、POST 不合并、设备注册幂等/409 重签、X-Device-* 成对下发、分享码铸取/兑换）、`device/identity`（本地 UUID 生成与持久化、平台识别、OAID 归一、指纹派生、锚点恢复、重置）、`api/pay`（H5 只建订单返回未支付、可复制支付链接 vs App `requestPayment(orderInfo/tradeNO)`、轮询超时）、`store/session`（并发 bootstrap 共享同一请求、断网时优先上次真实数据而非演示目录、组织切换、开通失败回滚、指纹失败不谎报成功）、`store/library`（收藏去重/新增置前、最近使用提到最前并挤掉队尾、损坏存储降级为空）、`store/threads`（对话按能力隔离、坏条目与重复 id 过滤、只留最近 100 条）、`update/updater`（版本比较、sha256 校验、先备份后应用、restoreUpdate 回滚、篡改拒绝、force 重试、下载进度、坏清单/坏资源/离线容忍、非 HTTPS 地址拒收、单资源/总量上限——跑在真实本地 HTTP 服务上，属端到端演练）。UI 组件与页面仍为人工验证（未引入 `@vue/test-utils` / 端到端）。
 
 ## 与设计文档的对应
 
@@ -94,17 +123,19 @@ pnpm test   # vitest run：src/**/*.spec.ts，Node 环境 + 内存 uni stub
 | §3.2 卡片字段 | `CapabilityCard` + `media_json`（cover/highlights/boundary/角标） |
 | §3.2 对话式演示 | `detail` 页渲染 `demoScript`（问/答/结果卡），无素材不放对应位置 |
 | §3.3 开通/关闭 | `session.toggleCapability` 乐观更新 + 回滚，写 `tenant_capabilities` |
-| §4.1 直连 | `api/client` 只调 `/app/v1/*`；未登录 401 → 引导「我的」 |
+| §4.1 直连 | `api/client` 只调 `/api/*`；未登录 401 → 引导「我的」 |
 | §5.1 指纹 | 本地门禁（SoterAuthentication），只解锁本地 token |
 | §5.2 邀请码 | 复用云端 8 位码链路，UI 在「我的」 |
 | §5.3 支付 | `rechargeAndPay`：`/pay/recharge` → `code_url` → native SDK；轮询兜底 |
-| §5.4 热更 | `update/`：按 `weauto/updater.py` 机制实现——版本清单 → 下载（带进度）→ sha256 校验 → **先备份当前 payload 再应用** → 失败 / 篡改自动回滚，`restoreUpdate()` 一键恢复；用户数据键不入状态（SKIP_FILES 契约，回滚零损伤）。清单地址由 `VITE_UPDATE_MANIFEST` 注入，启动静默检查（未配置零请求），`cachedAsset()` 供素材命中本地缓存 |
+| §5.4 热更 | `update/`：按 `weauto/updater.py` 机制实现——版本清单 → 下载（带进度）→ sha256 校验 → **先备份当前 payload 再应用** → 失败 / 篡改自动回滚，`restoreUpdate()` 一键恢复；用户数据键不入状态（SKIP_FILES 契约，回滚零损伤）。清单地址默认指向生产热更源（`src/update/feed.ts`），启动静默检查；`VITE_UPDATE_MANIFEST` 仅用于换源 / 显式禁用；`cachedAsset()` 供素材命中本地缓存 |
 
 ## 已知限制
 
 - **UnoCSS 未接线**：`unocss/vite` 的配置加载器在 Windows 下会把裸 `C:\...` 路径交给 Node ESM loader，构建以 `ERR_UNSUPPORTED_ESM_URL_SCHEME` 中止。POSIX 环境下恢复只需一步：装回 `unocss`，在 `vite.config.ts` 的 plugins 里加 `(await import('unocss/vite')).default()`。当前样式全部为 SCSS（含 scoped），不依赖原子类。
 - **sass 固定 1.x**：Vite 5 走 sass 的 legacy JS API（`sass.render`），sass 2.x 已移除该 API；升级 Vite 时需一并评估。
-- **云端接口为占位契约**：`/app/v1/*` 路径按设计文档 §4 约定命名，联调时以后端实际路径为准（`VITE_API_BASE` 可整体替换）；mock 兜底数据只服务于无网/未连通时的浏览演示。
+- **云端接口前缀已定稿**：生产统一走 `https://ceobuddy-mobile.pages.dev/api`（Pages Function 同域转发，不使用 `ceosaas-mobile-api.pages.dev`）；本地可用 `VITE_API_BASE` 覆盖，mock 兜底数据只服务于无网/未连通时的浏览演示。
+- **设备锚点尚未真机验证**：Android MediaStore 锚点的读写逻辑按 Android 10+ scoped storage / 旧版公共目录两条分支实现，但 CI 只证明 Java 能编译打包，未做「安装→写锚点→卸载→重装→读回同一 UUID」的真机回归；OEM 对 MediaStore 查询的限制也可能让个别机型回退为新设备。
+- **OAID 依赖基座能力**：CI 套壳包是纯 WebView，没有 `plus.device.getOAID`，其一致性完全依靠上面的 MediaStore 锚点；HBuilderX 标准基座若未启用 MSA/OAID，同样走本地 UUID + 需要接入的锚点适配。
 - **APK 的 CI 前置项**：默认产出的 `ceobuddy-apk` 为 WebView 套壳包（内置 H5 构建、debug 签名，零配置）；原生基座包（`ceobuddy-apk-native`）另需内部维护的离线打包工程（含 dcloud SDK 的 gradlew 工程压缩包）、授权的 `DCLOUD_APPKEY` 与签名证书四件套，以 GitHub Secrets + 仓库变量 `MOBILE_OFFLINE_PACK=true` 注入（workflow 头部有完整清单与报错行为）；套壳包结构与签名完整但未在真机验证，本机手工出原生包仍走 HBuilderX「发行 → 原生 App-云打包」。
 
 ## 说明

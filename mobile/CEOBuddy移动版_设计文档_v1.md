@@ -90,7 +90,7 @@
 ### 4.1 连接与鉴权
 
 ```
-CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
+CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（同域 `/api/*`，用户面）
                           ├─ 身份/组织/能力/会话/额度/支付   ← 全部云端
                           └─ 内网面（/rpc、/admin、机器接口）← App 永不触碰
 ```
@@ -212,17 +212,17 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 | # | 配合项 | 落点 |
 |---|---|---|
 | B1 | 能力富媒体字段：`media_json`（cover/demoGif/demoVideo/highlights/boundary/**demoScript**）+ `show_on_app`/`sort_order` | 迁移 `infra/d1/0053_*` + `/admin/capabilities` 编辑 |
-| B2 | 用户面接口 `/app/v1/*`（boot / capabilities / toggle / binding / join / pay-preorder / order）；**boot 与 capabilities 支持匿名只读** | 现有 api Worker 增前缀或独立 Worker；直连、限流；匿名/鉴权双态（匿名=公开视图，其余必须带 token） |
+| B2 | 用户面接口 `/api/*`（boot / capabilities / toggle / binding / join / pay-preorder / order）；**boot 与 capabilities 支持匿名只读** | 独立移动后端 Worker；Pages Function 同域转发 + 限流；匿名/鉴权双态（匿名=公开视图，其余必须带 token） |
 | B3 | 支付预下单（复用 SsoPayClient 与 billing 状态机） | api → billing → SSO |
 | B4 | 推送（iOS APNs / 安卓厂商通道；可选） | 新模块，P2 |
-| B5 | 热更清单与素材托管（Pages/CDN 静态 JSON + 媒体文件） | 静态资源，P1 |
+| B5 | 热更清单与素材托管（Pages/CDN 静态 JSON + 媒体文件） | ✅ 已落地：Cloudflare Pages 项目 `ceobuddy-updates`，`<base>/<version>/version.json` + `assets/**` |
 
 ---
 
 ## 10. 里程碑与待决策
 
 **里程碑**
-- P0：底座 fork + `/app/v1` boot/capabilities（支持匿名只读）+ 能力大厅静态呈现（含对话式演示卡）+ 「我的」绑定（验证码/SSO）；
+- P0：底座 fork + `/api` boot/capabilities（支持匿名只读）+ 能力大厅静态呈现（含对话式演示卡）+ 「我的」绑定（验证码/SSO）；
 - P1：能力开通/关闭、对话与能力胶囊、指纹解锁、8 位码入会、热更新（素材/能力卡片）、推送；
 - P2：native 支付、额度页、多组织完善；
 - P3：iOS 上架、演示素材流水线、动效打磨、（可选）微信小程序版。
@@ -240,33 +240,37 @@ CEOBuddy App ──HTTPS──▶ ceoSaas 云端 API（/app/v1/*，用户面）
 
 **已交付（PR #1，CI 全绿）**
 - 端：大厅 / 详情（对话式演示）/ 对话 / 我的四页 + TabBar；session 状态机；`api/client` 契约层（重试、并发 GET 合并、token 生命周期）；游客只读 + mock 兜底；启动缓存（断网优先上次真实数据）。
-- 热更：对齐 `weauto/updater.py`——先备份后应用、sha256 校验、rejected 锁定、`restoreUpdate()` 回滚、流式下载进度；清单地址由 `VITE_UPDATE_MANIFEST` 注入（未配置零请求）；用户数据键不入状态（SKIP_FILES 契约）。
+- 热更：对齐 `weauto/updater.py`——先备份后应用、sha256 校验、rejected 锁定、`restoreUpdate()` 回滚、流式下载进度；清单地址默认指向生产热更源（`ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json`，见 `src/update/feed.ts`），`VITE_UPDATE_MANIFEST` 仅作换源 / 显式禁用；用户数据键不入状态（SKIP_FILES 契约）。
 - CI：四条铁律入档；每 PR 产 H5、微信小程序包、WebView 套壳 APK（artifact `ceobuddy-apk`，debug 签名，aapt2/d8/apksigner 全手工流水线）；原生云包 job（`ceobuddy-apk-native`）预留，secrets 缺失显式报错。
-- 测试：81 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
+- 测试：105 例逻辑单测（含热更真 HTTP 端到端演练）；UI 仍需人工验证。
 - 使用门槛：**无需手机号登录**——身份绑定是可选增强，游客即可浏览能力大厅、组织、钱包与设置（§3.1）。
 
 **四条链路的真实状态**
 | 链路 | 端上 | 端到端 |
 |---|---|---|
-| ceoSaas 连通 | ✅ 直连 `/app/v1/*`（生产 `https://ceosaas-mobile-api.pages.dev/app/v1`，`VITE_API_BASE` 可覆盖） | ✅ **已接通**（2026-12-31 生产只读验收：匿名 bootstrap 返回真实能力目录，401/400 语义与契约一致）；写接口已上线，可按需验收 |
-| 热更新 | ✅ 机制齐备 | ⚠️ 缺线上清单源（`VITE_UPDATE_MANIFEST` 未配），启动检查零请求 |
+| ceoSaas 连通 | ✅ 唯一入口 `https://ceobuddy-mobile.pages.dev/api`（Pages Function → Service Binding；`VITE_API_BASE` 仅本地覆盖） | ✅ **已接通**（2026-12-31 生产冒烟 10 步全绿：匿名 bootstrap 真实能力目录、401、匿名设备注册与幂等、绑定、铸码、加入、开关、预下单、查单）；写接口已上线 |
+| 热更新 | ✅ 机制齐备 + 生产清单源（v1.3.0 起按版本自动查 `ceobuddy-updates`） | ✅ **已上线**（源：`https://ceobuddy-updates.pages.dev/ceobuddy/<version>/version.json`；应用：`https://ceobuddy-mobile.pages.dev/`；清单与 17 个素材已验证 200 + sha256 全匹配）；回滚演练待 vNext |
 | 指纹 | ✅ 本机门禁（SoterAuthentication，生物信息不出设备） | ⚠️ 仅原生基座可用；H5 / 套壳包已在 UI 明示降级（隐藏开关） |
-| 绑定 / 分享码 | ✅ bindPhone、joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制） | ✅ 端上闭环；接口已随 ceoSaas-mobile-api 上线。登录为可选增强，不阻塞游客使用 |
+| 绑定 / 分享码 | ✅ joinByCode（输入加入）、generateBindingCode（我的分享码，一键复制）；bindPhone 暂时下线（`phoneBindingEnabled=false`，实现与单测保留） | ✅ 端上闭环；接口经 `https://ceobuddy-mobile.pages.dev/api` 同域入口上线。登录为可选增强，不阻塞游客使用 |
 
 **本轮修复（2026-12-31）**
 1. **版本号单点化**：以 `package.json` 为唯一来源，经 Vite `define` 注入 `__APP_VERSION__`（launcher 用它做热更基准）；CI 打 APK 时读同一字段写 `versionName`——此前 package 0.1.0 / APK 1.0.0 / 热更基准 0.0.0 三处分裂的问题消除。
 2. **分享码生成闭环**：补齐 `generateBindingCode()`（云端铸码，端上不派生）+「我的」页「我的分享码」卡片（生成/换一个 + 复制剪贴板）；与 §5.2 语义一致（纯数字码、不带链接）。
 3. **指纹平台降级**：非 App 平台（H5 / WebView 套壳）不再展示无法工作的开关，改为明示「仅 App 端」，避免假功能。
 4. **联调准备**：新增 `.env.example`（`VITE_API_BASE` / `VITE_UPDATE_MANIFEST`），`.env` 保持 git-ignored。
-5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 8 个接口）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
+5. **联调与发版工具链**（`mobile/app/scripts/`）：`saas-mock.mjs` 本地伪后端（实现接口需求文档全部 9 个接口，含匿名设备注册）、`smoke-saas.mjs` 契约冒烟（对 mock 自测 / 对真环境验收两用，10 步）、`release-materials.mjs` 热更素材发版器（生成 `version.json` + sha256 校验清单）；配合交付后端开发的《ceoSaas接口需求_v1.md》。
 
 6. **「我的」页补全（v1.2.0）**：账户概览（身份/当前组织·角色/已开通能力数/数据来源）、离线演示横幅、「版本与更新」卡（版本号、运行平台、接口环境、热更清单状态 + 检查更新/刷新数据）；全部内容对游客可见，绑定入口保留但不作为使用前提。
 7. **使用体验补强（v1.3.0）**：大厅搜索（名称/分类/描述）+「已开通」筛选 + 离线横幅点击重试；能力详情收藏（☆/★）与最近使用（本机持久化，存储在用户数据键，不入热更状态）；「我的」同步展示收藏/最近使用并可清空；对话按能力本地存线程（最多 100 条、可清空）；H5/小程序支付只建订单并如实返回未支付、可复制支付链接（不再误报“支付成功”）。
 
+8. **上线（v1.3.0）**：H5 部署至 Cloudflare Pages（`ceobuddy-mobile`，https://ceobuddy-mobile.pages.dev/），热更源独立部署（`ceobuddy-updates`）；生产入口改为移动端同域 `/api`（Pages Function → Service Binding 转发到后端）；传输安全加固——更新清单/资源仅允许 HTTPS（本机 loopback 调试除外）、单资源 64MB / 总量 160MB 上限、关闭 APK 明文流量（`usesCleartextTraffic=false`）、非 HTTPS 的 `VITE_API_BASE` 回退到生产地址；修复发版器重复运行残留旧素材与目录多套一层的问题。
+
+9. **云侧设备身份（随本次上线）**：端上新增 `src/device/identity`——本机随机 UUID（非 IMEI/MAC/IDFA，安卓 OAID 仅作单向哈希信号）+ 可选原生锚点（Android MediaStore `DeviceAnchor` / iOS Keychain 桥，CI 套壳包已内置前者）保证卸载重装仍可关联；启动匿名注册 `/devices/register` 换取 30 天设备令牌，后续鉴权请求成对携带 `X-Device-Id` / `X-Device-Token`，409 冲突时去 `device_id` 重签。生物特征与硬件标识仍不上传。
+
 **剩余缺口（需外部输入或拍板）**
-- 绑定/分享码/支付等写接口已上线，如需全量联调可提供测试环境或邀请码：`pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1`；
-- 热更清单与素材托管位置（Pages/CDN，§9-B5）→ 发 vNext 演练检测→下载→校验→回滚全链路；
-- 「一机一码」若指**云侧设备身份**（防共享账号），属新功能，需 ceoSaas 配合（§9-B2 扩展），当前本地指纹不应也不会上传生物特征；
+- 绑定/分享码/支付等写接口已上线，如需全量联调可提供测试环境或邀请码：`pnpm smoke:saas https://ceobuddy-mobile.pages.dev/api`；
+- 热更源已上线（`ceobuddy-updates`），vNext 需真发一版高于当前版本的素材，演练检测→下载→校验→**回滚**全链路；
+- 「一机一码」：端上已具备云侧设备身份（`X-Device-*` + 卸载存活锚点，见本轮第 9 条）；若还需**服务端策略**（限制同一账号设备数、踢除旧设备），属后端配合项（§9-B2 扩展）；
 - native 支付 / 推送依赖原生基座（DCloud 授权 + 签名证书），套壳包内 `pay` 的原生分支不可达。
 
 ---

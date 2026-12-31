@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { BootstrapPayload, Capability } from "@/types";
 import { useSessionStore } from "@/store/session";
-import { resetUniStub, routeRequests, uniStub } from "@/test/helpers";
+import { forgetDeviceIdentityCache, setSecureAnchor } from "@/device/identity";
+import { primeDeviceCredentials, resetUniStub, routeRequests, uniStub } from "@/test/helpers";
 
 const store = useSessionStore();
 
@@ -28,6 +29,9 @@ function capability(id: string, enabled?: boolean): Capability {
 
 beforeEach(() => {
   resetUniStub();
+  forgetDeviceIdentityCache();
+  setSecureAnchor(null);
+  primeDeviceCredentials();
   const state = store.state;
   state.bootstrapped = false;
   state.offline = false;

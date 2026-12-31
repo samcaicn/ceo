@@ -60,6 +60,36 @@ export interface UpdateOutcome {
 
 export const EMPTY_UPDATE_STATE: UpdateState = { applied: null, backup: null, rejected: null };
 
+/**
+ * Fail-closed transport policy: update manifests and assets must travel over HTTPS.
+ * Plain HTTP is accepted only for loopback development servers so the real-HTTP test
+ * harness (and a local staging CDN) keeps working without weakening production.
+ */
+export function isAllowedUpdateUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:") return true;
+    if (parsed.protocol !== "http:") return false;
+    return (
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "::1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Defensive bounds for a resource hot-update. Individual videos/artwork can be large,
+ * but the updater buffers every asset in memory before applying it, so unbounded
+ * downloads are an OOM vector on low-end phones.
+ */
+export const DEFAULT_MAX_ASSET_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_MAX_TOTAL_BYTES = 160 * 1024 * 1024;
+
+class AssetTooLargeError extends Error {}
+
 /** Numeric dotted-version comparison ("1.2.0" vs "1.10.0"); build numbers and semver both fit. */
 export function compareVersions(a: string, b: string): number {
   const parts = (v: string): number[] =>
@@ -132,6 +162,7 @@ function validateManifest(manifest: UpdateManifest): string | null {
   if (!Array.isArray(manifest.assets)) return "missing-assets";
   for (const asset of manifest.assets) {
     if (!asset || typeof asset.url !== "string" || !asset.url) return "bad-asset-url";
+    if (!isAllowedUpdateUrl(asset.url)) return "unsafe-asset-url";
     if (typeof asset.sha256 !== "string" || !HEX64.test(asset.sha256.toLowerCase()))
       return "bad-sha256";
   }
@@ -143,10 +174,16 @@ function validateManifest(manifest: UpdateManifest): string | null {
  * (weauto does the same for its 80MB+ downloads). Falls back to `arrayBuffer()` where the
  * platform has no readable body.
  */
-async function readBody(res: Response, onProgress?: ProgressFn): Promise<ArrayBuffer> {
+async function readBody(
+  res: Response,
+  maxBytes: number,
+  onProgress?: ProgressFn,
+): Promise<ArrayBuffer> {
   const total = Number(res.headers.get("content-length") ?? 0);
+  if (total > maxBytes) throw new AssetTooLargeError();
   if (!res.body || typeof res.body.getReader !== "function") {
     const bytes = await res.arrayBuffer();
+    if (bytes.byteLength > maxBytes) throw new AssetTooLargeError();
     onProgress?.(bytes.byteLength, total);
     return bytes;
   }
@@ -157,8 +194,12 @@ async function readBody(res: Response, onProgress?: ProgressFn): Promise<ArrayBu
     const { done, value } = await reader.read();
     if (done) break;
     if (value) {
-      chunks.push(value);
       loaded += value.byteLength;
+      if (loaded > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new AssetTooLargeError();
+      }
+      chunks.push(value);
       onProgress?.(loaded, total);
     }
   }
@@ -184,6 +225,10 @@ export interface CheckOptions {
   saveState?: (state: UpdateState) => void;
   /** Download progress for the asset phase, in bytes. */
   onProgress?: ProgressFn;
+  /** Per-asset ceiling; defaults to DEFAULT_MAX_ASSET_BYTES. */
+  maxAssetBytes?: number;
+  /** Whole-payload ceiling; defaults to DEFAULT_MAX_TOTAL_BYTES. */
+  maxTotalBytes?: number;
 }
 
 export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutcome> {
@@ -191,6 +236,12 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const digest = options.digest ?? defaultDigest;
   const state = options.state ?? EMPTY_UPDATE_STATE;
+  const maxAssetBytes = options.maxAssetBytes ?? DEFAULT_MAX_ASSET_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
+
+  if (!isAllowedUpdateUrl(manifestUrl)) {
+    return { status: "failed", version: currentVersion, detail: "unsafe-manifest-url" };
+  }
 
   let manifestBytes: ArrayBuffer;
   let manifest: UpdateManifest;
@@ -218,6 +269,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
   }
 
   const assets: Record<string, string> = {};
+  let totalDownloaded = 0;
   for (const asset of manifest.assets) {
     let bytes: ArrayBuffer;
     try {
@@ -229,12 +281,35 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateOutco
           detail: `asset-${res.status}:${asset.url}`,
         };
       }
-      bytes = await readBody(res, options.onProgress);
-    } catch {
+      const declared = Number(res.headers.get("content-length") ?? 0);
+      if (declared > maxAssetBytes || totalDownloaded + declared > maxTotalBytes) {
+        return {
+          status: "failed",
+          version: manifest.version,
+          detail: `asset-too-large:${asset.url}`,
+        };
+      }
+      bytes = await readBody(res, maxAssetBytes, options.onProgress);
+    } catch (error) {
+      if (error instanceof AssetTooLargeError) {
+        return {
+          status: "failed",
+          version: manifest.version,
+          detail: `asset-too-large:${asset.url}`,
+        };
+      }
       return {
         status: "failed",
         version: manifest.version,
         detail: `asset-unreachable:${asset.url}`,
+      };
+    }
+    totalDownloaded += bytes.byteLength;
+    if (totalDownloaded > maxTotalBytes) {
+      return {
+        status: "failed",
+        version: manifest.version,
+        detail: `payload-too-large:${asset.url}`,
       };
     }
     let actual: string;

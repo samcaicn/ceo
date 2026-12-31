@@ -128,7 +128,10 @@ jobs:
               android:versionName="$VERSION">
             <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
             <uses-permission android:name="android.permission.INTERNET"/>
-            <application android:label="CEOBuddy" android:usesCleartextTraffic="true"
+            <!-- 仅 Android 5-9 的 Downloads 锚点需要；Android 10+ 走 MediaStore，无需存储权限。 -->
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+                android:maxSdkVersion="28"/>
+            <application android:label="CEOBuddy" android:usesCleartextTraffic="false"
                 android:theme="@android:style/Theme.Material.Light.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter>
@@ -146,27 +149,11 @@ jobs:
               android:layout_width="match_parent"
               android:layout_height="match_parent"/>
           XML
-          cat > java/com/ceobuddy/MainActivity.java <<'JAVA'
-          package com.ceobuddy;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          public class MainActivity extends Activity {
-            @Override protected void onCreate(Bundle b) {
-              super.onCreate(b);
-              setContentView(R.layout.activity_main);
-              WebView w = findViewById(R.id.web);
-              WebSettings s = w.getSettings();
-              s.setJavaScriptEnabled(true);
-              s.setDomStorageEnabled(true);
-              s.setAllowFileAccess(true);
-              w.loadUrl("file:///android_asset/www/index.html");
-            }
-          }
-          JAVA
-          # heredoc 内容继承了 YAML 块的十个空格，生成文件前去掉，避免 XML/Java 带缩进前缀
-          for f in AndroidManifest.xml res/layout/activity_main.xml java/com/ceobuddy/MainActivity.java; do
+          # 原生壳源码在仓库里维护（含抗卸载设备锚点 DeviceAnchor），CI 只负责装配。
+          cp "$GITHUB_WORKSPACE/mobile/app/native/android/MainActivity.java" java/com/ceobuddy/
+          cp "$GITHUB_WORKSPACE/mobile/app/native/android/DeviceAnchor.java" java/com/ceobuddy/
+          # heredoc 内容继承了 YAML 块的十个空格，生成文件前去掉，避免 XML 带缩进前缀
+          for f in AndroidManifest.xml res/layout/activity_main.xml; do
             sed -i 's/^          //' "$f"
           done
           "$BT/aapt2" compile --dir res -o compiled-res.zip

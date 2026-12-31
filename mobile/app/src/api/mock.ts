@@ -2,7 +2,7 @@ import type { BootstrapPayload, Capability, Organization, Wallet } from "@/types
 
 /**
  * Public read-only material for guests. The real payload comes from the ceoSaas cloud
- * (`GET /app/v1/mobile/bootstrap`); this fixture keeps the hall browsable before a token
+ * (`GET /api/mobile/bootstrap`); this fixture keeps the hall browsable before a token
  * exists and while the endpoint is being wired. Nothing here promises an effect the cloud
  * does not have: every field maps to §3.2 of the design document.
  */

@@ -5,7 +5,7 @@
 > `mobile/app/scripts/smoke-saas.mjs`。后端交付后，验收只需一条命令：
 >
 > ```
-> pnpm smoke:saas https://<测试环境>/app/v1
+> pnpm smoke:saas https://ceobuddy-mobile.pages.dev/api
 > ```
 >
 > 全部通过即视为联调就绪；不通过时按冒烟输出定位到具体接口。
@@ -18,7 +18,7 @@
 
 | 项 | 约定 |
 |---|---|
-| Base URL | `https://api.ceobuddy.cn/app/v1`（生产）；测试环境地址待定（见 §7-Q1） |
+| Base URL | `https://ceobuddy-mobile.pages.dev/api`（唯一生产入口，移动端同域 Pages Function → Service Binding）；本地联调可用 `VITE_API_BASE` 覆盖 |
 | 鉴权 | `Authorization: Bearer <token>`；token 由 R2/R3 签发，移动端落盘 `ceobuddy.token` |
 | 匿名只读 | **仅** `GET /mobile/bootstrap` 允许无 token（游客浏览大厅/详情用公开视图）；其余接口一律要求 token |
 | 错误格式 | 统一 JSON `{ "message": string, ... }`；HTTP 状态语义：400 参数、401 登录过期、403 无权限、404 资源不存在、500 服务端 |
@@ -132,11 +132,11 @@
 
 ```bash
 pnpm mock:saas                    # 起本地伪后端 :8787
-pnpm smoke:saas http://127.0.0.1:8787/app/v1   # 契约自测（9 步全绿）
-pnpm smoke:saas https://<测试环境>/app/v1      # 后端交付验收（同一套断言）
+pnpm smoke:saas http://127.0.0.1:8787/api       # 契约自测（10 步全绿）
+pnpm smoke:saas https://ceobuddy-mobile.pages.dev/api  # 后端交付验收（同一套断言）
 ```
 
-冒烟覆盖：匿名 bootstrap → 绑定拿 token → 带 token bootstrap → **无 token 写操作必须 401** → 生成分享码（8 位数字）→ 邀请码加入 → 能力开关 → 预下单 → 订单查询。任一失败即非零退出并打印差异。
+冒烟覆盖：匿名 bootstrap → **匿名设备注册（幂等）** → 绑定拿 token → 带 token bootstrap → **无 token 写操作必须 401** → 生成分享码（8 位数字）→ 邀请码加入 → 能力开关 → 预下单 → 订单查询。任一失败即非零退出并打印差异。
 
 ## 5. 优先级建议
 

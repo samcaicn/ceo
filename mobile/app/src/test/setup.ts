@@ -19,6 +19,7 @@ const uni = {
   startSoterAuthentication: vi.fn(),
   requestPayment: vi.fn(),
   setClipboardData: vi.fn(),
+  getSystemInfoSync: vi.fn(() => ({ platform: "devtools", model: "" })),
   getStorageSync: (key: string) => storage.get(key),
   setStorageSync: (key: string, value: unknown) => void storage.set(key, value),
   removeStorageSync: (key: string) => void storage.delete(key),

@@ -7,6 +7,7 @@ import {
   compareVersions,
   EMPTY_UPDATE_STATE,
   fromBase64,
+  isAllowedUpdateUrl,
   restoreUpdate,
   toBase64,
   type UpdateManifest,
@@ -54,7 +55,7 @@ beforeAll(async () => {
       res.end(JSON.stringify(manifest));
       return;
     }
-    if (req.url === "/assets/cover.txt") {
+    if (req.url === "/assets/cover.txt" || req.url === "/assets/small.txt") {
       res.writeHead(200, { "content-length": Buffer.byteLength(coverBody) });
       res.end(coverBody);
       return;
@@ -285,6 +286,61 @@ describe("weauto backup & rollback", () => {
     expect(new TextDecoder().decode(fromBase64(restored.applied?.assets[assetUrl()] ?? ""))).toBe(
       "last-good",
     );
+  });
+});
+
+describe("transport policy and defensive limits", () => {
+  it("只允许 HTTPS 与本机 loopback 调试地址", () => {
+    expect(isAllowedUpdateUrl("https://cdn.example.com/a.json")).toBe(true);
+    expect(isAllowedUpdateUrl("http://127.0.0.1:8787/version.json")).toBe(true);
+    expect(isAllowedUpdateUrl("http://localhost/version.json")).toBe(true);
+    expect(isAllowedUpdateUrl("http://cdn.example.com/a.json")).toBe(false);
+    expect(isAllowedUpdateUrl("ftp://cdn.example.com/a.json")).toBe(false);
+    expect(isAllowedUpdateUrl("not a url")).toBe(false);
+  });
+
+  it("拒绝非 HTTPS 的清单地址，且不发出请求", async () => {
+    const fetchImpl = vi.fn(globalThis.fetch);
+    const outcome = await checkForUpdate({
+      manifestUrl: "http://cdn.example.com/version.json",
+      currentVersion: "1.0.0",
+      state,
+      fetchImpl,
+    });
+    expect(outcome).toMatchObject({ status: "failed", detail: "unsafe-manifest-url" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("拒绝清单里的非 HTTPS 资源地址", async () => {
+    serve({
+      version: "1.6.0",
+      assets: [{ url: "http://cdn.example.com/a.txt", sha256: sha("a") }],
+    });
+    const fetchImpl = vi.fn(globalThis.fetch);
+    const outcome = await checkForUpdate({
+      manifestUrl: `${origin}/manifest.json`,
+      currentVersion: "1.0.0",
+      state,
+      fetchImpl,
+    });
+    expect(outcome).toMatchObject({ status: "failed", detail: "unsafe-asset-url" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1); // 只拉了清单，资源请求未发出
+  });
+
+  it("超过单资源字节上限时直接失败，不写入状态", async () => {
+    serve({
+      version: "1.7.0",
+      assets: [{ url: `${origin}/assets/small.txt`, sha256: sha("cover-v1") }],
+    });
+    const outcome = await checkForUpdate({
+      manifestUrl: `${origin}/manifest.json`,
+      currentVersion: "1.0.0",
+      state,
+      maxAssetBytes: 4,
+    });
+    expect(outcome).toMatchObject({ status: "failed" });
+    expect(outcome.detail).toContain("asset-too-large");
+    expect(state.applied?.version).toBe("1.0.0");
   });
 });
 

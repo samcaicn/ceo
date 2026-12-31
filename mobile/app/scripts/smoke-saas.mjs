@@ -2,9 +2,9 @@
 /**
  * Contract smoke test for the ceoSaas user surface.
  *
- *   pnpm smoke:saas https://ceosaas-mobile-api.pages.dev/app/v1        # 生产只读验收
- *   pnpm smoke:saas http://127.0.0.1:8787/app/v1                      # 对本地伪后端全链路自测
- *   pnpm smoke:saas <base> --readonly                                 # 无账号环境：只验匿名读 + 401 语义
+ *   pnpm smoke:saas https://ceobuddy-mobile.pages.dev/api             # 生产只读验收
+ *   pnpm smoke:saas http://127.0.0.1:8787/api                        # 对本地伪后端全链路自测
+ *   pnpm smoke:saas <base> --readonly                                 # 无账号环境：只验匿名读 + 设备注册 + 401 语义
  *
  * Uses node:http(s) on purpose: global fetch misbehaves on some Windows/undici setups,
  * and this script is the acceptance gate for a real deployment.
@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 const readOnly = argv.includes("--readonly");
 const base = (argv.find((arg) => !arg.startsWith("--")) ??
   process.env.SAAS_BASE ??
-  "http://127.0.0.1:8787/app/v1").replace(/\/$/, "");
+  "http://127.0.0.1:8787/api").replace(/\/$/, "");
 let failed = 0;
 
 function request(method, path, { token, body } = {}) {
@@ -81,12 +81,30 @@ async function main() {
     `status=${denied.status}`,
   );
 
+  // 3. Anonymous device sign-in: idempotent, returns a credential pair the client replays
+  //    as X-Device-Id / X-Device-Token on authenticated calls.
+  const payload = { fingerprint: "smoke-fingerprint", platform: "devtools" };
+  const device = await request("POST", "/devices/register", { body: payload });
+  const deviceAgain = await request("POST", "/devices/register", { body: payload });
+  // `created` depends on whether this fingerprint was seen before, so repeated smoke runs
+  // against the same deployment are fine; what matters is a stable credential pair.
+  const stablePair =
+    typeof device.data?.device_id === "string" &&
+    typeof device.data?.device_token === "string" &&
+    deviceAgain.data?.device_id === device.data?.device_id &&
+    deviceAgain.data?.device_token === device.data?.device_token;
+  step(
+    "匿名 POST /devices/register → 凭证且幂等",
+    device.status === 200 && stablePair,
+    `status=${device.status} created=${String(device.data?.created)}`,
+  );
+
   if (readOnly) {
     console.log(failed === 0 ? `\n只读验收通过（${base}）` : `\n${failed} 项失败（${base}）`);
     process.exit(failed === 0 ? 0 : 1);
   }
 
-  // 3+. Full chain (needs a test account: phone must receive an SMS code).
+  // 4+. Full chain (needs a test account: phone must receive an SMS code).
   const bind = await request("POST", "/auth/bind", { body: { phone: "13800000000", code: "123456" } });
   const token = bind.data?.token;
   step("POST /auth/bind → token", bind.status === 200 && typeof token === "string" && token.length > 0);

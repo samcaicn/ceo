@@ -24,6 +24,18 @@
       "style": {
         "navigationBarTitleText": "我的"
       }
+    },
+    {
+      "path": "pages/share/index",
+      "style": {
+        "navigationBarTitleText": "分享邀请码"
+      }
+    },
+    {
+      "path": "pages/org-join/index",
+      "style": {
+        "navigationBarTitleText": "创建 / 加入企业"
+      }
     }
   ],
   "globalStyle": {

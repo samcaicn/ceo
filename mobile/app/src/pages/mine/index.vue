@@ -103,9 +103,7 @@ function resetRecent() {
 
 const phone = ref("");
 const code = ref("");
-const inviteCode = ref("");
 const paying = ref(false);
-const myCode = ref("");
 
 const tiers: { label: string; amountFen: number }[] = [
   { label: "¥30", amountFen: 3000 },
@@ -157,45 +155,14 @@ async function sso() {
   }
 }
 
-async function join() {
-  if (!/^\d{8}$/.test(inviteCode.value)) {
-    uni.showToast({ title: "输入 8 位数字邀请码", icon: "none" });
-    return;
-  }
-  try {
-    const result = await client.joinByCode(inviteCode.value);
-    const first = result.organizations[0];
-    uni.showToast({
-      title: first ? `已申请加入 ${first.name}` : "已提交申请",
-      icon: "none",
-    });
-    inviteCode.value = "";
-    await store.bootstrap();
-  } catch (error) {
-    uni.showToast({
-      title: error instanceof Error ? error.message : "邀请码无效",
-      icon: "none",
-    });
-  }
+// 分享码与加入码都不在「我的」常驻：分享走独立子页（展示渠道 + 有效期），
+// 输入别人的码归「创建 / 加入企业」子页，避免首页堆满一次性操作。
+function goShare() {
+  uni.navigateTo({ url: "/pages/share/index" });
 }
 
-async function createCode() {
-  if (!state.token) {
-    uni.showToast({ title: "先绑定身份再生成分享码", icon: "none" });
-    return;
-  }
-  try {
-    const result = await client.generateBindingCode();
-    myCode.value = result.code;
-    // Minting and copying in one tap: the code is only useful if it reaches a chat app.
-    uni.setClipboardData({ data: result.code });
-    uni.showToast({ title: `分享码 ${result.code} 已复制`, icon: "none" });
-  } catch (error) {
-    uni.showToast({
-      title: error instanceof Error ? error.message : "生成失败",
-      icon: "none",
-    });
-  }
+function goOrgJoin() {
+  uni.navigateTo({ url: "/pages/org-join/index" });
 }
 
 async function onFingerprintChange(event: Event) {
@@ -370,34 +337,21 @@ function navigate(tab: TabName) {
     </view>
 
     <view class="card">
-      <text class="card-title">加入组织 · 8 位邀请码</text>
-      <view class="row">
-        <input
-          v-model="inviteCode"
-          class="field"
-          type="number"
-          placeholder="输入 8 位数字码"
-          maxlength="8"
-        />
-        <button class="mini" @tap="join">申请加入</button>
+      <text class="card-title">我的企业</text>
+      <view class="entry" @tap="goShare">
+        <view class="entry-main">
+          <text class="entry-label">分享邀请码</text>
+          <text class="entry-value">生成并分享</text>
+        </view>
+        <text class="chevron">›</text>
       </view>
-      <view
-        v-for="org in state.organizations"
-        :key="org.id"
-        class="org-line"
-        @tap="store.switchOrganization(org.id)"
-      >
-        <text>{{ org.name }}（{{ org.role }}）</text>
-        <text v-if="org.status === 'applying'" class="org-applying">审核中</text>
-        <text v-else-if="org.id === state.currentOrgId" class="org-current">当前</text>
-      </view>
-    </view>
-
-    <view v-if="state.token" class="card">
-      <text class="card-title">我的分享码</text>
-      <view class="row">
-        <text class="field code">{{ myCode || "生成后展示" }}</text>
-        <button class="mini" @tap="createCode">{{ myCode ? "换一个" : "生成" }}</button>
+      <view class="divider"></view>
+      <view class="entry" @tap="goOrgJoin">
+        <view class="entry-main">
+          <text class="entry-label">创建 / 加入企业</text>
+          <text class="entry-value">{{ currentOrg ? currentOrg.name : "未加入企业" }}</text>
+        </view>
+        <text class="chevron">›</text>
       </view>
     </view>
 
@@ -549,14 +503,6 @@ function navigate(tab: TabName) {
   color: #fff;
 }
 
-.code {
-  flex: 1;
-  margin-bottom: 0;
-  text-align: center;
-  letter-spacing: 6rpx;
-  color: #93c5fd;
-}
-
 .row {
   display: flex;
   gap: 16rpx;
@@ -684,30 +630,38 @@ function navigate(tab: TabName) {
   margin-bottom: 0;
 }
 
-.org-line {
+.entry {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18rpx 0;
-  border-top: 1rpx solid rgb(255 255 255 / 8%);
-  font-size: 26rpx;
-  color: #cbd5e1;
+  gap: 16rpx;
+  padding: 20rpx 0;
 }
 
-.org-current {
-  padding: 4rpx 16rpx;
-  border-radius: 999rpx;
-  background: rgb(96 165 250 / 16%);
-  font-size: 22rpx;
-  color: #93c5fd;
+.entry-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
 }
 
-.org-applying {
-  padding: 4rpx 16rpx;
-  border-radius: 999rpx;
-  background: rgb(251 191 36 / 16%);
+.entry-label {
+  font-size: 28rpx;
+  color: #fff;
+}
+
+.entry-value {
   font-size: 22rpx;
-  color: #fbbf24;
+  color: #94a3b8;
+}
+
+.divider {
+  height: 1rpx;
+  background: rgb(255 255 255 / 8%);
+}
+
+.chevron {
+  font-size: 34rpx;
+  color: #64748b;
 }
 
 .wallet {

@@ -264,9 +264,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # 本 job 只用 node 自带 test 运行器，不需要包管理器缓存；显式关掉 v5 默认开启的
+      # package-manager-cache（否则它会去找 pnpm，而本 job 未 corepack enable，直接报错）。
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Ed25519 self-test vectors (no private key)
         run: node mobile/hotupdate/publish.mjs --self-test
 
@@ -332,8 +335,10 @@ jobs:
         working-directory: mobile/native/android
     steps:
       - uses: actions/checkout@v5
+      # 同 feed-self-test：纯源码锚点测试，不需要 pnpm 缓存（见上一处注释）。
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Signing contract tests
         run: node --test scripts/signing-contract.test.mjs

@@ -1,8 +1,5 @@
 package com.ceobuddy.app.ui.mine
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +17,8 @@ import com.ceobuddy.app.update.FeedArtifact
 import com.ceobuddy.app.update.FeedApp
 import com.ceobuddy.app.update.FeedUpdater
 import com.ceobuddy.app.ui.bind.BindActivity
+import com.ceobuddy.app.ui.org.OrgJoinActivity
+import com.ceobuddy.app.ui.share.ShareActivity
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
@@ -63,9 +62,8 @@ class MineFragment : Fragment() {
         binding.updateRow.setOnClickListener { checkUpdate() }
         binding.logoutRow.setOnClickListener { confirmLogout() }
 
-        binding.shareGenerate.setOnClickListener { generateShareCode() }
-        binding.shareCopy.setOnClickListener { copyText(binding.shareCodeValue.text.toString()) }
-        binding.joinButton.setOnClickListener { joinOrganization() }
+        binding.shareRow.setOnClickListener { ShareActivity.start(requireContext()) }
+        binding.orgJoinRow.setOnClickListener { OrgJoinActivity.start(requireContext()) }
         binding.tier30.setOnClickListener { selectTier(TIER_30) }
         binding.tier100.setOnClickListener { selectTier(TIER_100) }
         binding.tier300.setOnClickListener { selectTier(TIER_300) }
@@ -111,6 +109,7 @@ class MineFragment : Fragment() {
                 org != null -> "${org.name} · ${org.role}"
                 else -> getString(R.string.mine_no_org)
             }
+            binding.orgValue.text = org?.name ?: getString(R.string.mine_no_org)
             binding.logoutRow.isVisible = loggedIn
 
             // 额度口径：今日剩余 / 上限 / 已用，唯一事实源 billing quotas.free_msgs。
@@ -123,7 +122,6 @@ class MineFragment : Fragment() {
     }
 
     private fun renderLocalContent() {
-        val data = payload
         val favCount = repo.favorites().size
         val recentCount = repo.recent().size
         binding.localValue.text = "收藏 $favCount · 最近 $recentCount"
@@ -206,38 +204,6 @@ class MineFragment : Fragment() {
         }
     }
 
-    // ---- 组织与邀请 ----
-
-    private fun generateShareCode() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            when (val r = repo.generateShareCode()) {
-                is MobileRepository.Outcome.Ok -> {
-                    binding.shareCodeValue.text = r.value
-                    copyText(r.value)
-                }
-                is MobileRepository.Outcome.Err -> showMessage(r.message)
-            }
-        }
-    }
-
-    private fun joinOrganization() {
-        val code = binding.joinCodeInput.text.toString().trim()
-        if (code.length != 8) {
-            showMessage(getString(R.string.mine_join_hint))
-            return
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            when (val r = repo.joinOrganization(code)) {
-                is MobileRepository.Outcome.Ok -> {
-                    binding.joinCodeInput.setText("")
-                    showMessage(getString(R.string.mine_join_ok))
-                    load()
-                }
-                is MobileRepository.Outcome.Err -> showMessage(r.message)
-            }
-        }
-    }
-
     // ---- 钱包 ----
 
     private fun selectTier(fen: Int) {
@@ -288,13 +254,6 @@ class MineFragment : Fragment() {
     }
 
     // ---- 其它 ----
-
-    private fun copyText(text: String) {
-        if (text.isBlank()) return
-        val manager = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("CEOBuddy", text))
-        showMessage(getString(R.string.mine_share_copy))
-    }
 
     private fun showMessage(message: String) {
         Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()

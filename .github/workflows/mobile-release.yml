@@ -6,13 +6,16 @@
 #
 # 触发后做四件事，顺序即依赖：
 #   build    —— H5 产物 + 热更素材树（version.json + sha256）
-#   native   —— 原生 debug/universal APK
+#   native   —— 原生**正式签名** release/universal APK（缺密钥即失败，不用 debug 包发 feed）
 #   release  —— 组装 dist/update-site（ceobuddy/** + android/**，Pages 是整站替换）
 #               → publish.mjs 写 manifest 并签名 → --check 免私钥复验 → wrangler 部署
 #
 # 密钥（均为仓库 secrets，不在仓库里）：
 #   CEOBUDDY_ANDROID_FEED_SIGN_KEY   Ed25519 种子 hex32（与端上硬编码公钥同一对）
 #   CLOUDFLARE_API_TOKEN            部署 ceobuddy-updates / ceobuddy-mobile 两个 Pages 项目
+#   ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /
+#   ANDROID_KEY_PASSWORD            原生正式签名；缺 BASE64/PASSWORD 时 native job 直接失败，
+#                                   绝不静默退回 debug 签名（热更覆盖安装会因证书不一致而失败）
 #
 # 输入（手动触发时填）：
 #   h5_version / android_version 必填，且必须与 package.json / build.gradle.kts 一致（机器校验）
@@ -151,11 +154,17 @@ jobs:
           retention-days: 7
 
   native:
-    name: Native APK
+    name: Native APK (signed release)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile/native/android
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      HAS_V1_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v4
@@ -166,14 +175,22 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+      # 铁律：正式热更源只接受正式签名的包。缺 keystore secrets 一律大声失败，绝不退回
+      # debug 签名（已装用户覆盖安装会报 INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
+      - name: Assert signing prerequisites (no debug-signed feed packages)
+        if: env.HAS_V1_KEYSTORE != 'true'
+        run: |
+          echo "::error::缺少签名 secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD）；正式热更源不允许 debug 签名包，拒绝发布。"
+          exit 1
       # 单 APK（工程未配 splits/abiFilters），对应 feed 的 universal 兜底位。
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build signed release APK
+        shell: bash
+        run: bash scripts/build-signed-release.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: native-apk
-          path: mobile/native/android/app/build/outputs/apk/debug/*.apk
+          path: mobile/native/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -205,7 +222,7 @@ jobs:
           set -euo pipefail
           test -n "$SIGN_KEY" || { echo "::error::secret CEOBUDDY_ANDROID_FEED_SIGN_KEY missing"; exit 1; }
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::secret CLOUDFLARE_API_TOKEN missing"; exit 1; }
-          test -f artifacts/native-apk/app-debug.apk || { echo "::error::native APK artifact missing"; exit 1; }
+          test -f artifacts/native-apk/app-release.apk || { echo "::error::native release APK artifact missing"; exit 1; }
           test -f artifacts/h5-materials/ceobuddy/${{ inputs.h5_version }}/version.json \
             || { echo "::error::H5 materials for ${{ inputs.h5_version }} missing"; exit 1; }
       # 版本一致性：输入必须等于代码里的唯一事实源，防止「发的版本和构建的版本不是同一个」。
@@ -232,7 +249,7 @@ jobs:
         run: |
           set -euo pipefail
           ARGS=(--app ceobuddy-v1 --version "${{ inputs.android_version }}" \
-                --apk "universal=artifacts/native-apk/app-debug.apk" \
+                --apk "universal=artifacts/native-apk/app-release.apk" \
                 --base-url "$FEED_BASE_URL" --out dist/update-site")
           if [ -n "$MIN_VERSION" ]; then ARGS+=(--min-version "$MIN_VERSION"); fi
           if [ -n "$CHANGELOG" ]; then ARGS+=(--changelog "$CHANGELOG"); fi

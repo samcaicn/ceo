@@ -136,4 +136,11 @@
     <string name="org_join_success">已加入：%1$s</string>
     <string name="org_status_applying">审核中</string>
     <string name="org_status_joined">已加入</string>
+    <string name="org_login_gate">先绑定身份，再创建或加入企业。</string>
+    <string name="org_go_bind">去绑定</string>
+    <string name="org_switch_hint">点按企业即切换为当前组织；审核中的企业需等管理员审批。</string>
+    <string name="org_empty">还没有可切换的企业</string>
+    <string name="org_tag_current">当前</string>
+    <string name="org_switched">已切换到：%1$s</string>
+    <string name="org_switch_failed">切换组织失败</string>
 </resources>

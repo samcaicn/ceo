@@ -30,6 +30,7 @@ class ApiContractTest {
         assertEquals("$base/auth/sso", ApiClient.endpoint(ApiPaths.SSO))
         assertEquals("$base/binding_codes", ApiClient.endpoint(ApiPaths.BINDING_CODES))
         assertEquals("$base/organizations/join", ApiClient.endpoint(ApiPaths.JOIN))
+        assertEquals("$base/organizations/switch", ApiClient.endpoint(ApiPaths.SWITCH_ORGANIZATION))
         assertEquals("$base/tenant_capabilities", ApiClient.endpoint(ApiPaths.TENANT_CAPABILITIES))
         assertEquals("$base/pay/recharge", ApiClient.endpoint(ApiPaths.RECHARGE))
     }
@@ -43,6 +44,7 @@ class ApiContractTest {
         assertEquals("/auth/sso", ApiPaths.SSO)
         assertEquals("/binding_codes", ApiPaths.BINDING_CODES)
         assertEquals("/organizations/join", ApiPaths.JOIN)
+        assertEquals("/organizations/switch", ApiPaths.SWITCH_ORGANIZATION)
         assertEquals("/tenant_capabilities", ApiPaths.TENANT_CAPABILITIES)
         assertEquals("/pay/recharge", ApiPaths.RECHARGE)
         assertTrue(ApiPaths.order("MT-1").startsWith("/pay/orders/"))

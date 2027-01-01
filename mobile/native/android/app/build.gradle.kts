@@ -19,16 +19,18 @@ android {
         applicationId = "com.ceobuddy.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.1.14"
+        versionCode = 15
+        versionName = "0.1.15"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         // 「我的」闪退修复后的验证包：release 也抓未捕获异常堆栈（见 App.installCrashCapture），
         // 便于确认修复彻底；正式收口版本再改回 false / 移除。
         buildConfigField("boolean", "CRASH_CAPTURE", "true")
     }
 
-    // 正式签名材料只从环境变量读（绝不入库）：SIGNING_STORE_FILE=PKCS12 路径，
+    // 正式签名材料只从环境变量读（绝不入库）：SIGNING_STORE_FILE=keystore 路径，
     // SIGNING_STORE_PASSWORD / SIGNING_KEY_PASSWORD / SIGNING_KEY_ALIAS（默认 jev）。
+    // CI 由 scripts/build-signed-release.sh 解码密钥并注入这组变量（KEYSTORE_BASE64/
+    // KEYSTORE_PASSWORD/ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD → SIGNING_*）。
     // 热更覆盖安装要求新包与已装包同证书，所以发布前必须显式提供这套变量；
     // 未提供时 release 保持未签名（与既有约定一致），debug 构建不受影响。
     val jevStoreFilePath = providers.environmentVariable("SIGNING_STORE_FILE").orNull
@@ -36,12 +38,19 @@ android {
     val jevStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull ?: jevKeyPassword
     val jevAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").orNull ?: "jev"
     if (!jevStoreFilePath.isNullOrBlank() && !jevKeyPassword.isNullOrBlank() && !jevStorePassword.isNullOrBlank()) {
+        // storeType 无法从 keystore 内容可靠识别：CI 拿到的可能是 .p12/.pfx（PKCS12）
+        // 也可能是 .jks/.keystore（JKS），扩展名不一定跟真实格式一致。按扩展名推断，
+        // 并允许 SIGNING_STORE_TYPE 显式覆盖，避免「能打开却签出无效包」。
+        val resolvedStoreType = providers.environmentVariable("SIGNING_STORE_TYPE").orNull
+            ?.takeIf { it.isNotBlank() }
+            ?: if (jevStoreFilePath.endsWith(".p12", ignoreCase = true) ||
+                jevStoreFilePath.endsWith(".pfx", ignoreCase = true)) "PKCS12" else "JKS"
         signingConfigs.create("jev") {
             storeFile = file(jevStoreFilePath)
             storePassword = jevStorePassword
             keyAlias = jevAlias
             keyPassword = jevKeyPassword
-            storeType = "PKCS12"
+            storeType = resolvedStoreType
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true

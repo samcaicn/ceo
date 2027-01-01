@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import com.ceobuddy.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -32,7 +34,17 @@ class MobileRepository(context: Context) {
 
     // ---- R0 设备身份 ----
 
-    suspend fun ensureDevice(): Outcome<Unit> = withContext(Dispatchers.IO) {
+    /**
+     * 注册互斥：并发调用（启动预热 + 绑定前 + 大厅加载）串行化，避免重复注册与 409 竞态。
+     * 注册幂等，串行后每次仍会拿到同一 device_id，行为等同「单一 flight 合并」。
+     */
+    private val deviceMutex = Mutex()
+
+    suspend fun ensureDevice(): Outcome<Unit> = deviceMutex.withLock {
+        withContext(Dispatchers.IO) { registerDeviceOnce() }
+    }
+
+    private fun registerDeviceOnce(): Outcome<Unit> {
         val fp = DeviceIdentity.ensure(appContext)
         val base = jsonBody(
             "fingerprint" to fp.fingerprint,
@@ -40,31 +52,40 @@ class MobileRepository(context: Context) {
             "model" to fp.model,
         )
         val storedDeviceId = store.deviceId
-        val body = if (storedDeviceId.isNullOrBlank()) base else JSONObject(base.toString()).put("device_id", storedDeviceId)
-        when (val r = api.post(ApiPaths.REGISTER_DEVICE, body)) {
-            is ApiClient.Result.Success -> {
-                val obj = r.body ?: JSONObject()
-                val deviceId = obj.optString("device_id")
-                val deviceToken = obj.optString("device_token")
-                if (deviceId.isBlank() || deviceToken.isBlank()) {
-                    return@withContext Outcome.Err(r.code, "设备登记响应不完整")
-                }
-                store.deviceId = deviceId
-                store.deviceToken = deviceToken
-                store.fingerprint = fp.fingerprint
-                Outcome.Ok(Unit)
-            }
+        var body = base
+        if (!storedDeviceId.isNullOrBlank()) {
+            body = JSONObject(base.toString()).put("device_id", storedDeviceId)
+        }
+        return when (val r = api.post(ApiPaths.REGISTER_DEVICE, body)) {
+            is ApiClient.Result.Success -> saveRegistration(r, fp.fingerprint)
             is ApiClient.Result.Failure -> {
                 if (r.code == 409 && !storedDeviceId.isNullOrBlank()) {
-                    // 设备标识冲突：清掉本地 id/token 后按指纹重签，由云端恢复原记录。
+                    // 设备标识冲突：清掉本地 id/token，去掉 device_id 重签一次，由指纹恢复原记录。
+                    // 只重试一次，绝不递归触发注册 gate（规范 §8）。
                     store.deviceId = null
                     store.deviceToken = null
-                    ensureDevice()
+                    when (val retry = api.post(ApiPaths.REGISTER_DEVICE, base)) {
+                        is ApiClient.Result.Success -> saveRegistration(retry, fp.fingerprint)
+                        is ApiClient.Result.Failure -> Outcome.Err(retry.code, retry.message)
+                    }
                 } else {
                     Outcome.Err(r.code, r.message)
                 }
             }
         }
+    }
+
+    private fun saveRegistration(r: ApiClient.Result.Success, fingerprint: String): Outcome<Unit> {
+        val obj = r.body ?: JSONObject()
+        val deviceId = obj.optString("device_id")
+        val deviceToken = obj.optString("device_token")
+        if (deviceId.isBlank() || deviceToken.isBlank()) {
+            return Outcome.Err(r.code, "设备登记响应不完整")
+        }
+        store.deviceId = deviceId
+        store.deviceToken = deviceToken
+        store.fingerprint = fingerprint
+        return Outcome.Ok(Unit)
     }
 
     // ---- R1 启动数据 ----
@@ -88,6 +109,8 @@ class MobileRepository(context: Context) {
     // ---- R2 / R3 身份 ----
 
     suspend fun bind(phone: String, code: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        // 规范 §7.1：bind 无 token 也要先有设备凭证，云端才能把 did 写进会话令牌。
+        (ensureDevice() as? Outcome.Err)?.let { return@withContext it }
         when (val r = api.post(ApiPaths.BIND, jsonBody("phone" to phone, "code" to code))) {
             is ApiClient.Result.Success -> {
                 val token = r.body?.optString("token").orEmpty()
@@ -104,6 +127,7 @@ class MobileRepository(context: Context) {
      * 缺号会被后端拒绝（400「请提供手机号完成绑定」），所以这里必须携带用户填写的手机号。
      */
     suspend fun sso(provider: String, phone: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        (ensureDevice() as? Outcome.Err)?.let { return@withContext it }
         when (val r = api.post(ApiPaths.SSO, jsonBody("provider" to provider, "phone" to phone.trim()))) {
             is ApiClient.Result.Success -> {
                 val token = r.body?.optString("token").orEmpty()
@@ -149,6 +173,50 @@ class MobileRepository(context: Context) {
                 is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
             }
         }
+
+    /**
+     * 切换当前组织：服务端写 members.current_tenant_id，端上不留第二份归属。
+     * 成功后由界面重新拉 bootstrap，组织与能力一律以云端为准。
+     */
+    suspend fun switchOrganization(tenantId: String): Outcome<SwitchResult> =
+        withContext(Dispatchers.IO) {
+            (ensureDevice() as? Outcome.Err)?.let { return@withContext it }
+            when (
+                val r = api.post(
+                    ApiPaths.SWITCH_ORGANIZATION,
+                    jsonBody("tenant_id" to tenantId),
+                )
+            ) {
+                is ApiClient.Result.Success -> {
+                    val body = r.body ?: JSONObject()
+                    Outcome.Ok(
+                        SwitchResult(
+                            currentOrgId = body.optString("current_org_id").ifBlank {
+                                body.optString("currentOrgId")
+                            },
+                            organizations = parseOrganizations(body.optJSONArray("organizations")),
+                        ),
+                    )
+                }
+                is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+            }
+        }
+
+    private fun parseOrganizations(arr: org.json.JSONArray?): List<Organization> {
+        return buildList {
+            for (i in 0 until (arr?.length() ?: 0)) {
+                val o = arr!!.optJSONObject(i) ?: continue
+                add(
+                    Organization(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        role = o.optString("role"),
+                        status = o.optString("status"),
+                    ),
+                )
+            }
+        }
+    }
 
     // ---- R6 开通 / 关闭能力 ----
 
@@ -244,6 +312,9 @@ class MobileRepository(context: Context) {
     }
 
     data class RechargeOrder(val orderNo: String, val codeUrl: String)
+
+    /** 切换组织回执：current_org_id 为蛇形（后端口径），organizations 为新的组织列表。 */
+    data class SwitchResult(val currentOrgId: String, val organizations: List<Organization>)
 
     companion object {
         /** 单条堆栈上限：够定位，又不至于把后端列撑爆/被截断后丢失头部关键行。 */

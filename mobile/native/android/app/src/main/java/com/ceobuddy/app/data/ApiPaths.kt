@@ -2,7 +2,7 @@ package com.ceobuddy.app.data
 
 /**
  * 移动端用户面接口路径（对外统一入口下的子路径，见《ceoSaas接口需求_v1.md》§2）。
- * 单点登记，避免页面各自拼字符串导致契约漂移。
+ * 单点登记，避免页面各自拼字符串导致契约漂移。R0-R9 + R5B 均已登记。
  */
 object ApiPaths {
     const val BOOTSTRAP = "/mobile/bootstrap"
@@ -11,6 +11,9 @@ object ApiPaths {
     const val SSO = "/auth/sso"
     const val BINDING_CODES = "/binding_codes"
     const val JOIN = "/organizations/join"
+
+    /** 切换当前组织：服务端写 members.current_tenant_id，本地不留第二份归属（与 H5 同口径）。 */
+    const val SWITCH_ORGANIZATION = "/organizations/switch"
     const val TENANT_CAPABILITIES = "/tenant_capabilities"
     const val RECHARGE = "/pay/recharge"
 

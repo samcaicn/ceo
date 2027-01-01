@@ -104,6 +104,35 @@ jobs:
             --out "dist/update-feed/ceobuddy/${{ inputs.h5_version }}" \
             --exclude functions --exclude wrangler.toml \
             --changelog "$CHANGELOG"
+      # 热更按「运行版本」取清单（src/update/index.ts：<feed>/<currentVersion>/version.json），
+      # 所以必须把上一个（及更早）版本的 version.json 改指到新载荷，否则老装机永远看到
+      # 「当前已是最新」。这一步只改清单指向，不动各版本资产目录。
+      - name: Repoint older manifests to this payload
+        env:
+          VERSION: ${{ inputs.h5_version }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const root = "dist/update-feed/ceobuddy";
+            const version = process.env.VERSION;
+            const source = JSON.parse(fs.readFileSync(path.join(root, version, "version.json"), "utf8"));
+            const target = {
+              version: source.version,
+              ...(source.changelog ? { changelog: source.changelog } : {}),
+              ...(source.minVersion ? { minVersion: source.minVersion } : {}),
+              assets: source.assets,
+            };
+            let repointed = 0;
+            for (const entry of fs.readdirSync(root)) {
+              const manifestPath = path.join(root, entry, "version.json");
+              if (entry === version || !fs.existsSync(manifestPath)) continue;
+              fs.writeFileSync(manifestPath, `${JSON.stringify(target, null, 2)}\n`);
+              repointed += 1;
+            }
+            console.log(`已把 ${repointed} 个旧版清单改指到 ${target.version}`);
+          '
       - name: Upload H5 production bundle (with Pages functions)
         uses: actions/upload-artifact@v4
         with:

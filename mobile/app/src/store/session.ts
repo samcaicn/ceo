@@ -30,7 +30,7 @@ const state = reactive<SessionState>({
   organizations: [],
   currentOrgId: "",
   capabilities: [],
-  wallet: { balanceFen: 0, todayRemainingFen: 0 },
+  wallet: { remaining_msgs: 0, limit_msgs: 0, used_msgs: 0 },
   fingerprintEnabled: false,
 });
 
@@ -98,24 +98,28 @@ export function useSessionStore() {
     state.token = client.storage.getToken();
     state.phone = client.storage.getPhone();
     state.fingerprintEnabled = client.storage.isFingerprintEnabled();
-
-    const remembered = client.storage.getOrgId();
-    if (remembered && state.organizations.some((org) => org.id === remembered)) {
-      state.currentOrgId = remembered;
-    }
-    const demoEnabled = client.storage.getDemoEnabled();
-    if (demoEnabled.length > 0) {
-      for (const item of state.capabilities) {
-        if (demoEnabled.includes(item.id)) item.enabled = true;
-      }
-    }
+    // 组织与能力不做任何本地覆盖：当前组织以 members.current_tenant_id 为准，
+    // 能力开通以 tenant_capabilities 为准（唯一事实源在云端）。
   }
 
-  function switchOrganization(id: string) {
-    if (!state.organizations.some((org) => org.id === id)) return;
-    state.currentOrgId = id;
-    client.storage.setOrgId(id);
-    toast("已切换组织");
+  /** 切换当前组织：请求服务端写 members.current_tenant_id，本地不存第二份归属。 */
+  async function switchOrganization(id: string): Promise<boolean> {
+    if (!state.organizations.some((org) => org.id === id)) return false;
+    try {
+      const result = await client.switchOrganization(id);
+      state.currentOrgId = result.current_org_id;
+      state.organizations = result.organizations.map((org) => ({
+        id: org.id,
+        name: org.name,
+        role: org.role ?? "member",
+        status: org.status ?? "active",
+      }));
+      toast("已切换组织");
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "切换失败");
+      return false;
+    }
   }
 
   /** Optimistic with rollback. Returns whether the action succeeded. */
@@ -128,11 +132,6 @@ export function useSessionStore() {
     capability.enabled = want;
     try {
       await client.enableCapability(capability.id, want);
-      const enabled = client.storage.getDemoEnabled();
-      const next = want
-        ? [...new Set([...enabled, capability.id])]
-        : enabled.filter((id) => id !== capability.id);
-      client.storage.setDemoEnabled(next);
       toast(want ? "已开通" : "已关闭");
       return true;
     } catch (error) {
@@ -152,10 +151,17 @@ export function useSessionStore() {
     await bootstrap();
   }
 
-  async function bindWithSso(provider: string) {
-    const result = await client.bindSso(provider);
+  /** SSO 一键登录：phone 必填，云端按手机号归一到同一个人；缺号时明确提示，绝不伪造身份。 */
+  async function bindWithSso(provider: string, phone?: string) {
+    if (!phone) {
+      toast("请提供手机号完成绑定");
+      return;
+    }
+    const result = await client.bindSso(provider, phone);
     client.storage.setToken(result.token);
+    client.storage.setPhone(phone);
     state.token = result.token;
+    state.phone = phone;
     toast("登录成功");
     await bootstrap();
   }

@@ -24,7 +24,9 @@ export interface PayResult {
  * That is NOT a completed payment: `paid` stays false and the page must not claim success.
  */
 export async function rechargeAndPay(amountFen: number, channel: PayChannel): Promise<PayResult> {
-  const { orderNo, codeUrl } = await client.recharge(amountFen, channel);
+  // The wire contract is snake_case (`order_no`/`code_url`); this module keeps its own
+  // camelCase result for the page layer.
+  const { order_no: orderNo, code_url: codeUrl } = await client.recharge(amountFen, channel);
 
   if (!isAppPlatform()) {
     // H5 / mini-program: no native SDK here. Show the order and put the link on the clipboard

@@ -54,7 +54,8 @@ const enabledCount = computed(() => state.capabilities.filter((item) => item.ena
 const isLoading = computed(() => !state.bootstrapped);
 const isEmpty = computed(() => state.bootstrapped && visible.value.length === 0);
 
-const todayText = computed(() => `¥${(state.wallet.todayRemainingFen / 100).toFixed(2)}`);
+// 额度口径为「今日剩余可发送条数」，唯一事实源在云端 billing quotas.free_msgs。
+const todayText = computed(() => `${state.wallet.remaining_msgs}`);
 
 const currentOrg = computed(
   () => state.organizations.find((org) => org.id === state.currentOrgId)?.name ?? "未加入组织",
@@ -125,7 +126,7 @@ function navigate(tab: TabName) {
       </view>
       <view class="stat">
         <text class="stat-value">{{ todayText }}</text>
-        <text class="stat-label">今日剩余额度</text>
+        <text class="stat-label">今日剩余条数</text>
       </view>
     </view>
 

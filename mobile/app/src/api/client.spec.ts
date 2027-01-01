@@ -19,20 +19,16 @@ describe("client storage", () => {
     const stub = uniStub();
     expect(client.storage.getToken()).toBe("");
     expect(client.storage.getPhone()).toBe("");
-    expect(client.storage.getOrgId()).toBe("");
     expect(client.storage.isFingerprintEnabled()).toBe(false);
-    expect(client.storage.getDemoEnabled()).toEqual([]);
     expect(stub.storage.size).toBe(0);
   });
 
-  it("读写 token、手机号与组织", () => {
+  it("读写 token 与手机号", () => {
     client.storage.setToken("tok-1");
     client.storage.setPhone("13800000000");
-    client.storage.setOrgId("org-a");
 
     expect(client.storage.getToken()).toBe("tok-1");
     expect(client.storage.getPhone()).toBe("13800000000");
-    expect(client.storage.getOrgId()).toBe("org-a");
     expect(uniStub().storage.get("ceobuddy.token")).toBe("tok-1");
   });
 
@@ -43,14 +39,11 @@ describe("client storage", () => {
     expect(uniStub().storage.has("ceobuddy.token")).toBe(false);
   });
 
-  it("指纹开关只认 true，并维护演示开启列表", () => {
+  it("指纹开关只认 true", () => {
     client.storage.setFingerprintEnabled(true);
     expect(client.storage.isFingerprintEnabled()).toBe(true);
     client.storage.setFingerprintEnabled(false);
     expect(client.storage.isFingerprintEnabled()).toBe(false);
-
-    client.storage.setDemoEnabled(["marketing", "service"]);
-    expect(client.storage.getDemoEnabled()).toEqual(["marketing", "service"]);
   });
 });
 
@@ -209,6 +202,31 @@ describe("client request", () => {
     expect(result.organizations[0].name).toBe("新组织");
     expect(lastRequest().method).toBe("POST");
     expect(lastRequest().data).toEqual({ code: "12345678" });
+  });
+
+  it("切换组织：POST /organizations/switch 携带 tenant_id", async () => {
+    routeRequests([
+      {
+        url: "/organizations/switch",
+        data: { current_org_id: "org-b", organizations: [{ id: "org-b", name: "第二组织" }] },
+      },
+    ]);
+
+    await expect(client.switchOrganization("org-b")).resolves.toMatchObject({
+      current_org_id: "org-b",
+    });
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().url).toBe(`${client.API_BASE}/organizations/switch`);
+    expect(lastRequest().data).toEqual({ tenant_id: "org-b" });
+  });
+
+  it("SSO 绑定必带手机号（云端按手机号归一身份）", async () => {
+    routeRequests([{ url: "/auth/sso", data: { token: "tok-sso" } }]);
+
+    await client.bindSso("wechat", "13800000000");
+
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().data).toEqual({ provider: "wechat", phone: "13800000000" });
   });
 });
 

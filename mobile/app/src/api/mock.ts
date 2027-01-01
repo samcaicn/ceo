@@ -114,16 +114,16 @@ const capabilities: Capability[] = [
   },
 ];
 
-const organizations: Organization[] = [
-  { id: "org-demo", name: "示例科技（演示组织）", role: "owner", status: "active" },
-];
+const organizations: Organization[] = [];
 
-const wallet: Wallet = { balanceFen: 298000, todayRemainingFen: 96500 };
+// Offline fallback: no organization and a zeroed quota wallet. The real numbers come from the
+// cloud (`GET /api/mobile/bootstrap`); nothing here is presented as the user's balance.
+const wallet: Wallet = { remaining_msgs: 0, limit_msgs: 0, used_msgs: 0 };
 
 export function mockBootstrap(): BootstrapPayload {
   return {
     organizations,
-    currentOrgId: "org-demo",
+    currentOrgId: "",
     // Deep copy so enabling a capability in the demo never mutates the fixture.
     capabilities: capabilities.map((item) => ({ ...item })),
     wallet,

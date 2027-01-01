@@ -117,10 +117,10 @@ const inviteCode = ref("");
 const paying = ref(false);
 const myCode = ref("");
 
-const tiers: { label: string; amountFen: number; gift: string }[] = [
-  { label: "¥30", amountFen: 3000, gift: "赠 3 元" },
-  { label: "¥100", amountFen: 10000, gift: "赠 15 元" },
-  { label: "¥300", amountFen: 30000, gift: "赠 60 元" },
+const tiers: { label: string; amountFen: number }[] = [
+  { label: "¥30", amountFen: 3000 },
+  { label: "¥100", amountFen: 10000 },
+  { label: "¥300", amountFen: 30000 },
 ];
 
 function requestSms() {
@@ -149,8 +149,13 @@ async function bind() {
 }
 
 async function sso() {
+  // 云端按手机号归一到同一个人：没有登记手机号就无法完成 SSO，不能凭空造一个身份。
+  if (!state.phone) {
+    uni.showToast({ title: "请先绑定手机号再一键登录", icon: "none" });
+    return;
+  }
   try {
-    await store.bindWithSso("wechat");
+    await store.bindWithSso("wechat", state.phone);
   } catch (error) {
     uni.showToast({
       title: error instanceof Error ? error.message : "登录失败",
@@ -217,7 +222,7 @@ async function onFingerprintChange(event: Event) {
   }
 }
 
-async function pay(tier: { label: string; amountFen: number; gift: string }) {
+async function pay(tier: { label: string; amountFen: number }) {
   if (paying.value) return;
   const channels = ["微信", "支付宝"];
   uni.showActionSheet({
@@ -381,7 +386,8 @@ function navigate(tab: TabName) {
         @tap="store.switchOrganization(org.id)"
       >
         <text>{{ org.name }}（{{ org.role }}）</text>
-        <text v-if="org.id === state.currentOrgId" class="org-current">当前</text>
+        <text v-if="org.status === 'applying'" class="org-applying">审核中</text>
+        <text v-else-if="org.id === state.currentOrgId" class="org-current">当前</text>
       </view>
     </view>
 
@@ -397,18 +403,22 @@ function navigate(tab: TabName) {
       <text class="card-title">钱包</text>
       <view class="wallet">
         <view>
-          <text class="wallet-value">¥{{ (state.wallet.balanceFen / 100).toFixed(2) }}</text>
-          <text class="wallet-label">余额</text>
+          <text class="wallet-value">{{ state.wallet.remaining_msgs }}</text>
+          <text class="wallet-label">今日剩余条数</text>
         </view>
         <view>
-          <text class="wallet-value">¥{{ (state.wallet.todayRemainingFen / 100).toFixed(2) }}</text>
-          <text class="wallet-label">今日剩余</text>
+          <text class="wallet-value">{{ state.wallet.limit_msgs }}</text>
+          <text class="wallet-label">今日上限</text>
+        </view>
+        <view>
+          <text class="wallet-value">{{ state.wallet.used_msgs }}</text>
+          <text class="wallet-label">今日已用</text>
         </view>
       </view>
       <view class="tiers">
         <view v-for="tier in tiers" :key="tier.amountFen" class="tier" @tap="pay(tier)">
           <text class="tier-label">{{ tier.label }}</text>
-          <text class="tier-gift">{{ tier.gift }}</text>
+          <text class="tier-gift">充值</text>
         </view>
       </view>
     </view>
@@ -694,6 +704,14 @@ function navigate(tab: TabName) {
   background: rgb(96 165 250 / 16%);
   font-size: 22rpx;
   color: #93c5fd;
+}
+
+.org-applying {
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgb(251 191 36 / 16%);
+  font-size: 22rpx;
+  color: #fbbf24;
 }
 
 .wallet {

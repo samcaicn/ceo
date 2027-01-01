@@ -48,9 +48,10 @@ export interface Organization {
 }
 
 export interface Wallet {
-  /** Spendable quota in fen. */
-  balanceFen: number;
-  todayRemainingFen: number;
+  /** 今日剩余可发送条数（billing quotas.free_msgs 口径，唯一事实源在云端）。 */
+  remaining_msgs: number;
+  limit_msgs: number;
+  used_msgs: number;
 }
 
 export interface BootstrapPayload {
@@ -70,6 +71,7 @@ export interface ChatMessage {
 export type PayChannel = "wxpay" | "alipay";
 
 export interface RechargeResult {
-  orderNo: string;
-  codeUrl: string;
+  /** 字段名与服务端契约一致（snake_case）。 */
+  order_no: string;
+  code_url: string;
 }

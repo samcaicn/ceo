@@ -22,7 +22,10 @@ describe("rechargeAndPay", () => {
     delete process.env.UNI_PLATFORM;
     rechargeMock.mockReset();
     queryOrderMock.mockReset();
-    rechargeMock.mockResolvedValue({ orderNo: "ORDER-1", codeUrl: "https://pay.example/ORDER-1" });
+    rechargeMock.mockResolvedValue({
+      order_no: "ORDER-1",
+      code_url: "https://pay.example/ORDER-1",
+    });
     queryOrderMock.mockResolvedValue({ paid: true });
     // Default: the platform bridge reports a completed payment.
     uniStub().uni.requestPayment.mockImplementation((options) => options.success?.());

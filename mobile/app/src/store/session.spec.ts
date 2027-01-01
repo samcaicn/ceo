@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { BootstrapPayload, Capability } from "@/types";
 import { useSessionStore } from "@/store/session";
 import { forgetDeviceIdentityCache, setSecureAnchor } from "@/device/identity";
-import { primeDeviceCredentials, resetUniStub, routeRequests, uniStub } from "@/test/helpers";
+import {
+  lastRequest,
+  primeDeviceCredentials,
+  resetUniStub,
+  routeRequests,
+  uniStub,
+} from "@/test/helpers";
 
 const store = useSessionStore();
 
@@ -18,7 +24,7 @@ function payload(overrides?: Partial<BootstrapPayload>): BootstrapPayload {
       { id: "marketing", name: "营销能力", category: "增长", description: "选题到复盘" },
       { id: "service", name: "客服能力", category: "服务", description: "接待到工单" },
     ],
-    wallet: { balanceFen: 1000, todayRemainingFen: 500 },
+    wallet: { remaining_msgs: 1000, limit_msgs: 2000, used_msgs: 1000 },
     ...overrides,
   };
 }
@@ -40,13 +46,15 @@ beforeEach(() => {
   state.organizations = [];
   state.currentOrgId = "";
   state.capabilities = [];
-  state.wallet = { balanceFen: 0, todayRemainingFen: 0 };
+  state.wallet = { remaining_msgs: 0, limit_msgs: 0, used_msgs: 0 };
   state.fingerprintEnabled = false;
 });
 
 describe("bootstrap", () => {
   it("远端成功时应用组织与钱包", async () => {
-    const remote = payload({ wallet: { balanceFen: 8800, todayRemainingFen: 1200 } });
+    const remote = payload({
+      wallet: { remaining_msgs: 1200, limit_msgs: 20000, used_msgs: 18800 },
+    });
     routeRequests([{ url: "/mobile/bootstrap", data: remote }]);
 
     await store.bootstrap();
@@ -55,7 +63,7 @@ describe("bootstrap", () => {
     expect(store.state.bootstrapped).toBe(true);
     expect(store.state.currentOrgId).toBe("org-a");
     expect(store.state.organizations.map((org) => org.id)).toEqual(["org-a", "org-b"]);
-    expect(store.state.wallet.balanceFen).toBe(8800);
+    expect(store.state.wallet.remaining_msgs).toBe(1200);
     expect(store.state.capabilities.map((item) => item.id)).toEqual(["marketing", "service"]);
   });
 
@@ -84,25 +92,8 @@ describe("bootstrap", () => {
     expect(store.state.capabilities.map((item) => item.id)).toContain("marketing");
   });
 
-  it("记住的组织优先于云端当前组织", async () => {
+  it("当前组织与能力开通一律以云端为准，本地不做第二份归属", async () => {
     uniStub().storage.set("ceobuddy.org.id", "org-b");
-    routeRequests([{ url: "/mobile/bootstrap", data: payload() }]);
-
-    await store.bootstrap();
-
-    expect(store.state.currentOrgId).toBe("org-b");
-  });
-
-  it("已失效的记住组织被忽略", async () => {
-    uniStub().storage.set("ceobuddy.org.id", "org-gone");
-    routeRequests([{ url: "/mobile/bootstrap", data: payload() }]);
-
-    await store.bootstrap();
-
-    expect(store.state.currentOrgId).toBe("org-a");
-  });
-
-  it("本地演示开启标记覆盖目录默认值", async () => {
     uniStub().storage.set("ceobuddy.demo.enabled", ["service"]);
     const remote = payload({
       capabilities: [capability("marketing", false), capability("service", false)],
@@ -111,10 +102,8 @@ describe("bootstrap", () => {
 
     await store.bootstrap();
 
-    const service = store.state.capabilities.find((item) => item.id === "service");
-    const marketing = store.state.capabilities.find((item) => item.id === "marketing");
-    expect(service?.enabled).toBe(true);
-    expect(marketing?.enabled).toBe(false);
+    expect(store.state.currentOrgId).toBe("org-a");
+    expect(store.state.capabilities.find((item) => item.id === "service")?.enabled).toBe(false);
   });
 
   it("并发的 bootstrap 共享同一次请求", async () => {
@@ -124,7 +113,9 @@ describe("bootstrap", () => {
   });
 
   it("离线时优先展示上次成功的数据，而不是演示目录", async () => {
-    const remote = payload({ wallet: { balanceFen: 8800, todayRemainingFen: 1200 } });
+    const remote = payload({
+      wallet: { remaining_msgs: 1200, limit_msgs: 20000, used_msgs: 18800 },
+    });
     routeRequests([{ url: "/mobile/bootstrap", data: remote }]);
     await store.bootstrap();
 
@@ -134,7 +125,7 @@ describe("bootstrap", () => {
     await store.bootstrap();
 
     expect(store.state.offline).toBe(true);
-    expect(store.state.wallet.balanceFen).toBe(8800);
+    expect(store.state.wallet.remaining_msgs).toBe(1200);
     expect(store.state.capabilities.map((item) => item.id)).toEqual(["marketing", "service"]);
   });
 });
@@ -145,19 +136,47 @@ describe("switchOrganization", () => {
     await store.bootstrap();
   });
 
-  it("切换后写入本地并提示", () => {
-    store.switchOrganization("org-b");
+  it("切换成功后以服务端返回为准，并提示", async () => {
+    routeRequests([
+      {
+        url: "/organizations/switch",
+        data: { current_org_id: "org-b", organizations: [{ id: "org-b", name: "第二组织" }] },
+      },
+    ]);
+
+    const before = uniStub().uni.request.mock.calls.length;
+
+    await expect(store.switchOrganization("org-b")).resolves.toBe(true);
 
     expect(store.state.currentOrgId).toBe("org-b");
-    expect(uniStub().storage.get("ceobuddy.org.id")).toBe("org-b");
+    expect(uniStub().uni.request.mock.calls.length).toBe(before + 1);
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().url).toContain("/organizations/switch");
+    expect(lastRequest().data).toEqual({ tenant_id: "org-b" });
     expect(uniStub().uni.showToast).toHaveBeenCalledWith({ title: "已切换组织", icon: "none" });
   });
 
-  it("未知组织直接忽略，不写本地", () => {
-    store.switchOrganization("org-nope");
+  it("未知组织不发请求、不改状态", async () => {
+    const before = uniStub().uni.request.mock.calls.length;
+
+    await expect(store.switchOrganization("org-nope")).resolves.toBe(false);
 
     expect(store.state.currentOrgId).toBe("org-a");
-    expect(uniStub().storage.has("ceobuddy.org.id")).toBe(false);
+    expect(uniStub().uni.request.mock.calls.length).toBe(before);
+  });
+
+  it("服务端拒绝时保持原组织并提示原因", async () => {
+    routeRequests([
+      { url: "/organizations/switch", status: 403, data: { message: "无权切换到该组织" } },
+    ]);
+
+    await expect(store.switchOrganization("org-b")).resolves.toBe(false);
+
+    expect(store.state.currentOrgId).toBe("org-a");
+    expect(uniStub().uni.showToast).toHaveBeenCalledWith({
+      title: "无权切换到该组织",
+      icon: "none",
+    });
   });
 });
 
@@ -175,7 +194,7 @@ describe("toggleCapability", () => {
     );
   });
 
-  it("开通成功后持久化演示标记", async () => {
+  it("开通成功后更新本地开关并提示（不写本地覆盖标记）", async () => {
     store.state.token = "tok-1";
     const item = capability("marketing", false);
     routeRequests([{ url: "/tenant_capabilities", data: { ok: true } }]);
@@ -184,15 +203,16 @@ describe("toggleCapability", () => {
 
     expect(result).toBe(true);
     expect(item.enabled).toBe(true);
-    expect(uniStub().storage.get("ceobuddy.demo.enabled")).toEqual(["marketing"]);
+    expect(lastRequest().method).toBe("POST");
+    expect(lastRequest().data).toEqual({ capability_id: "marketing", enabled: true });
+    expect(uniStub().storage.has("ceobuddy.demo.enabled")).toBe(false);
     expect(uniStub().uni.showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "已开通" }),
     );
   });
 
-  it("关闭时移除对应演示标记", async () => {
+  it("关闭成功时同步本地开关", async () => {
     store.state.token = "tok-1";
-    uniStub().storage.set("ceobuddy.demo.enabled", ["marketing", "service"]);
     const item = capability("marketing", true);
     routeRequests([{ url: "/tenant_capabilities", data: { ok: true } }]);
 
@@ -200,7 +220,10 @@ describe("toggleCapability", () => {
 
     expect(result).toBe(true);
     expect(item.enabled).toBe(false);
-    expect(uniStub().storage.get("ceobuddy.demo.enabled")).toEqual(["service"]);
+    expect(lastRequest().data).toEqual({ capability_id: "marketing", enabled: false });
+    expect(uniStub().uni.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "已关闭" }),
+    );
   });
 
   it("失败时回滚状态并提示服务端原因", async () => {

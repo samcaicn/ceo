@@ -43,9 +43,7 @@ export const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE ?? DEFAULT_
 
 const TOKEN_KEY = "ceobuddy.token";
 const PHONE_KEY = "ceobuddy.phone";
-const ORG_KEY = "ceobuddy.org.id";
 const FINGERPRINT_KEY = "ceobuddy.fingerprint.enabled";
-const DEMO_ENABLED_KEY = "ceobuddy.demo.enabled";
 const DEVICE_ID_KEY = "ceobuddy.device.id";
 const DEVICE_TOKEN_KEY = "ceobuddy.device.token";
 const DEVICE_REGISTERED_AT_KEY = "ceobuddy.device.registered-at";
@@ -59,12 +57,8 @@ export const storage = {
   clearToken: () => uni.removeStorageSync(TOKEN_KEY),
   getPhone: (): string => uni.getStorageSync(PHONE_KEY) ?? "",
   setPhone: (phone: string) => uni.setStorageSync(PHONE_KEY, phone),
-  getOrgId: (): string => uni.getStorageSync(ORG_KEY) ?? "",
-  setOrgId: (id: string) => uni.setStorageSync(ORG_KEY, id),
   isFingerprintEnabled: (): boolean => uni.getStorageSync(FINGERPRINT_KEY) === true,
   setFingerprintEnabled: (on: boolean) => uni.setStorageSync(FINGERPRINT_KEY, on),
-  getDemoEnabled: (): string[] => (uni.getStorageSync(DEMO_ENABLED_KEY) as string[]) ?? [],
-  setDemoEnabled: (ids: string[]) => uni.setStorageSync(DEMO_ENABLED_KEY, ids),
   getDeviceId: (): string => {
     const raw = uni.getStorageSync(DEVICE_ID_KEY);
     return typeof raw === "string" ? raw : "";
@@ -354,9 +348,10 @@ export function bindPhone(phone: string, code: string): Promise<BindResult> {
   return request<BindResult>("/auth/bind", { method: "POST", data: { phone, code } });
 }
 
-/** SSO one-tap. `provider` is whatever the cloud's SSO directory names. */
-export function bindSso(provider: string): Promise<BindResult> {
-  return request<BindResult>("/auth/sso", { method: "POST", data: { provider } });
+/** SSO one-tap. `provider` 由云端 SSO 目录命名；`phone` 必填——云端按手机号归一到同一个人，
+ *  否则会造出与手机号并行的第二套身份（一个自然人一份档案）。 */
+export function bindSso(provider: string, phone: string): Promise<BindResult> {
+  return request<BindResult>("/auth/sso", { method: "POST", data: { provider, phone } });
 }
 
 /** The cloud mints an 8-digit code the owner can share; the recipient redeems it via `joinByCode`. */
@@ -367,8 +362,20 @@ export function generateBindingCode(): Promise<{ code: string }> {
 /** Redeem someone else's 8-digit code from 「我的」's invite-code card. */
 export function joinByCode(
   code: string,
+  name?: string,
 ): Promise<{ organizations: { id: string; name: string; status: string }[] }> {
-  return request("/organizations/join", { method: "POST", data: { code } });
+  return request("/organizations/join", {
+    method: "POST",
+    data: name ? { code, name } : { code },
+  });
+}
+
+/** 切换当前组织：服务端写 members.current_tenant_id，本地不做第二份归属。 */
+export function switchOrganization(tenantId: string): Promise<{
+  current_org_id: string;
+  organizations: { id: string; name: string; role?: string; status?: string }[];
+}> {
+  return request("/organizations/switch", { method: "POST", data: { tenant_id: tenantId } });
 }
 
 export function enableCapability(capabilityId: string, enabled: boolean): Promise<{ ok: boolean }> {

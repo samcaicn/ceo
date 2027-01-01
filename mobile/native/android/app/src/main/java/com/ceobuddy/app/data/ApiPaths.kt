@@ -14,6 +14,13 @@ object ApiPaths {
     const val TENANT_CAPABILITIES = "/tenant_capabilities"
     const val RECHARGE = "/pay/recharge"
 
+    /**
+     * 崩溃堆栈上报（诊断用）。与账号无关：只带版本/机型/系统信息 + 堆栈原文，
+     * 端上 best-effort，失败不影响主流程。后端契约见
+     * `mobile/native/patches/PR说明-ceosaas-mobile-crash-report.md`。
+     */
+    const val CRASH_REPORT = "/crash-reports"
+
     /** R8 查单：订单号做路径段编码，避免特殊字符破坏路径（空格按 RFC 3986 转 %20）。 */
     fun order(orderNo: String): String =
         "/pay/orders/" + java.net.URLEncoder.encode(orderNo.trim(), "UTF-8").replace("+", "%20")

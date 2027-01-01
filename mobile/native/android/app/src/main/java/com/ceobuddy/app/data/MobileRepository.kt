@@ -1,6 +1,7 @@
 package com.ceobuddy.app.data
 
 import android.content.Context
+import android.os.Build
 import com.ceobuddy.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -188,6 +189,28 @@ class MobileRepository(context: Context) {
         }
     }
 
+    // ---- 崩溃上报（诊断用，best-effort） ----
+
+    /**
+     * 把上次未捕获异常的堆栈原文上报到云端（版本/机型/系统信息随附）。
+     * 任何失败都只返回 Err，由调用方忽略——上报绝不阻断启动。
+     */
+    suspend fun reportCrash(trace: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        val body = jsonBody(
+            "trace" to trace.take(MAX_TRACE_CHARS),
+            "version_name" to BuildConfig.VERSION_NAME,
+            "version_code" to BuildConfig.VERSION_CODE,
+            "android_release" to Build.VERSION.RELEASE,
+            "android_sdk" to Build.VERSION.SDK_INT,
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+        )
+        when (val r = api.post(ApiPaths.CRASH_REPORT, body)) {
+            is ApiClient.Result.Success -> Outcome.Ok(Unit)
+            is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
+        }
+    }
+
     // ---- 本机内容 ----
 
     fun favorites(): List<String> = store.favorites()
@@ -217,4 +240,9 @@ class MobileRepository(context: Context) {
     }
 
     data class RechargeOrder(val orderNo: String, val codeUrl: String)
+
+    companion object {
+        /** 单条堆栈上限：够定位，又不至于把后端列撑爆/被截断后丢失头部关键行。 */
+        private const val MAX_TRACE_CHARS = 64 * 1024
+    }
 }

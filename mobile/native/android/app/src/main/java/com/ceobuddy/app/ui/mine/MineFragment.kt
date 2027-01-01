@@ -37,6 +37,9 @@ class MineFragment : Fragment() {
     private var payload: BootstrapPayload? = null
     private var channel: String = CHANNEL_WXPAY
     private var orderNo: String = ""
+    /** 手动检查更新的待办：等用户授予「安装未知应用」后自动续装。 */
+    private var pendingApp: FeedApp? = null
+    private var pendingArtifact: FeedArtifact? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -75,6 +78,14 @@ class MineFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        val app = pendingApp
+        val artifact = pendingArtifact
+        if (app != null && artifact != null && updater.canInstallPackages()) {
+            pendingApp = null
+            pendingArtifact = null
+            downloadAndInstall(app, artifact)
+            return
+        }
         if (payload != null) load()
     }
 
@@ -266,13 +277,24 @@ class MineFragment : Fragment() {
         binding.updateStatus.text = getString(R.string.update_state_downloading)
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val apk = updater.download(artifact)
-                if (_binding == null) return@launch
+                // 先要权限，避免白下载；授权页回来后由 onResume 自动续上。
                 if (!updater.canInstallPackages()) {
+                    if (_binding == null) return@launch
+                    pendingApp = app
+                    pendingArtifact = artifact
                     binding.updateStatus.text = getString(R.string.update_need_install_permission)
-                    showMessage(getString(R.string.update_need_install_permission))
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.update_permission_title)
+                        .setMessage(R.string.update_permission_message)
+                        .setNegativeButton(R.string.update_action_later, null)
+                        .setPositiveButton(R.string.update_action_grant) { _, _ ->
+                            updater.requestInstallPermission(requireActivity())
+                        }
+                        .show()
                     return@launch
                 }
+                val apk = updater.download(artifact)
+                if (_binding == null) return@launch
                 val started = updater.install(apk)
                 binding.updateStatus.text = if (started) {
                     // 安装器已拉起；标记目标版本，避免本次开机前反复提示。

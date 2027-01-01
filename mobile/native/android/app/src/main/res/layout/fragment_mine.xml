@@ -110,6 +110,7 @@
                         android:id="@+id/share_generate"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:text="@string/mine_share_generate" />
 
                     <ImageButton
@@ -142,6 +143,7 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/join_button"
                         android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:text="@string/mine_join_action" />
                 </LinearLayout>

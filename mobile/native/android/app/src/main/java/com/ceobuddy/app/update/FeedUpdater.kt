@@ -1,11 +1,13 @@
 package com.ceobuddy.app.update
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,6 +148,27 @@ class FeedUpdater private constructor(
     /** 是否可以请求安装未知来源应用（Android 8+ 的用户授权位）。 */
     fun canInstallPackages(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    /**
+     * 拉起系统「安装未知应用」授权页（跳到本应用自己的开关，比泛泛的应用详情更直接）。
+     * 部分 ROM 不认这个 action，退回应用详情页兜底；失败返回 false。
+     */
+    fun requestInstallPermission(activity: Activity): Boolean = try {
+        val details = Uri.parse("package:${activity.packageName}")
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, details)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (intent.resolveActivity(activity.packageManager) != null) {
+            activity.startActivity(intent)
+            true
+        } else {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, details)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(fallback)
+            true
+        }
+    } catch (t: Throwable) {
+        false
+    }
 
     // ---- 本机状态：仅用于避免重复提示，与账号资产无关 ----
 

@@ -19,9 +19,33 @@ android {
         applicationId = "com.ceobuddy.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 7
+        versionName = "0.1.7"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
+        // 「我的」闪退修复后的验证包：release 也抓未捕获异常堆栈（见 App.installCrashCapture），
+        // 便于确认修复彻底；正式收口版本再改回 false / 移除。
+        buildConfigField("boolean", "CRASH_CAPTURE", "true")
+    }
+
+    // 正式签名材料只从环境变量读（绝不入库）：SIGNING_STORE_FILE=PKCS12 路径，
+    // SIGNING_STORE_PASSWORD / SIGNING_KEY_PASSWORD / SIGNING_KEY_ALIAS（默认 jev）。
+    // 热更覆盖安装要求新包与已装包同证书，所以发布前必须显式提供这套变量；
+    // 未提供时 release 保持未签名（与既有约定一致），debug 构建不受影响。
+    val jevStoreFilePath = providers.environmentVariable("SIGNING_STORE_FILE").orNull
+    val jevKeyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").orNull
+    val jevStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull ?: jevKeyPassword
+    val jevAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").orNull ?: "jev"
+    if (!jevStoreFilePath.isNullOrBlank() && !jevKeyPassword.isNullOrBlank() && !jevStorePassword.isNullOrBlank()) {
+        signingConfigs.create("jev") {
+            storeFile = file(jevStoreFilePath)
+            storePassword = jevStorePassword
+            keyAlias = jevAlias
+            keyPassword = jevKeyPassword
+            storeType = "PKCS12"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
@@ -29,7 +53,8 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // 正式签名待接入密钥库（CI secret / 本地 keystore）；未配置时保持未签名，避免误发。
+            // 仅在提供了 SIGNING_* 环境变量时才挂正式签名，否则维持未签名。
+            signingConfig = signingConfigs.findByName("jev")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

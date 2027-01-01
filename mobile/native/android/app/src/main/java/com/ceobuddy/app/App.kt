@@ -16,12 +16,12 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        if (BuildConfig.DEBUG) installCrashCapture()
+        if (BuildConfig.CRASH_CAPTURE) installCrashCapture()
     }
 
     /**
-     * 调试产物专用：把未捕获异常的完整堆栈落到私有 prefs + 外部文件目录，
-     * 下次启动时由 MainActivity 弹窗展示，便于真机取证。正式包不安装。
+     * 诊断产物专用（BuildConfig.CRASH_CAPTURE）：把未捕获异常的完整堆栈落到私有 prefs +
+     * 外部文件目录，下次启动时由 MainActivity 弹窗展示，便于真机取证。正式包关闭。
      */
     private fun installCrashCapture() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()

@@ -143,6 +143,15 @@
 - **响应 200**：`{ "paid": true }`
 - **约定**：服务端回调为准；端上以 2s 间隔轮询、最多 30 次兜底，超时提示「以服务端回调为准」。
 
+### R9 · 崩溃堆栈上报（诊断，best-effort）
+
+- **用途**：release 诊断包把未捕获异常堆栈上报云端，服务端 D1 可直接查真机崩溃，不必用户复制粘贴。
+- **方法/路径**：`POST /mobile/api/crash-reports`
+- **鉴权**：不需要 token；可选 `X-Device-Id` / `X-Device-Token`（成对）。
+- **请求体**：`{ trace, version_name, version_code, android_release, android_sdk, manufacturer, model }`；响应 `{ ok: true }`。
+- **存储**：新表 `mobile_crash_reports`；字段级定义、路由片段与验收命令见 `mobile/native/patches/PR说明-ceosaas-mobile-crash-report.md`（迁移补丁 `ceosaas-mobile-crash-report-v1.patch`）。
+- **端上行为**：仅在 `BuildConfig.CRASH_CAPTURE`（诊断包）开启时上报；任何失败静默，不阻断启动。
+
 ---
 
 ## 3. 页面 → 接口映射（端上使用点）
@@ -196,4 +205,4 @@ pnpm smoke:saas https://ceobuddy-mobile.pages.dev/mobile/api  # 后端交付验�
 
 ---
 
-*文档版本 v1.1 · 2026-12-31 · 配套代码：`mobile/app/src/api/client.ts`、`src/device/identity.ts`；新增 R0 设备身份契约与 Q5a-e 待确认项*
+*文档版本 v1.2 · 2027-01-01 · 新增 R9 崩溃堆栈上报（诊断，best-effort）；配套代码：`mobile/app/src/api/client.ts`、`src/device/identity.ts`；R0-R8 见 v1.1*

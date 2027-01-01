@@ -23,8 +23,13 @@ class SessionStore(context: Context) {
     val isLoggedIn: Boolean get() = !token.isNullOrEmpty()
 
     fun clearSession() {
-        prefs.edit().remove(KEY_TOKEN).apply()
+        prefs.edit().remove(KEY_TOKEN).remove(KEY_BOUND_PHONE).apply()
     }
+
+    /** 绑定手机号（登录后用于展示，如 138****0000）；退出登录一并清除。 */
+    var boundPhone: String?
+        get() = prefs.getString(KEY_BOUND_PHONE, null)
+        set(value) = prefs.edit().putStringOrNull(KEY_BOUND_PHONE, value).apply()
 
     // ---- 设备身份 ----
 
@@ -140,6 +145,7 @@ class SessionStore(context: Context) {
     companion object {
         private const val PREFS = "ceobuddy_state"
         private const val KEY_TOKEN = "token"
+        private const val KEY_BOUND_PHONE = "bound_phone"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_FINGERPRINT = "fingerprint"

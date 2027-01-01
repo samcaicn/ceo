@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -33,8 +34,14 @@ object DeviceAnchor {
     fun readUuid(context: Context): String? {
         return try {
             val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val uri = findAnchor(context) ?: return null
-                val input = context.contentResolver.openInputStream(uri) ?: return null
+                val uri = findAnchor(context) ?: run {
+                    Log.d("DeviceAnchor", "readUuid: no anchor found")
+                    return null
+                }
+                val input = context.contentResolver.openInputStream(uri) ?: run {
+                    Log.w("DeviceAnchor", "readUuid: openInputStream null for $uri")
+                    return null
+                }
                 parse(read(input))
             } else {
                 val file = legacyFile() ?: return null
@@ -42,7 +49,8 @@ object DeviceAnchor {
                 parse(read(FileInputStream(file)))
             }
             source.optString("device_id").takeIf { it.isNotEmpty() }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("DeviceAnchor", "readUuid failed", e)
             null
         }
     }
@@ -55,24 +63,21 @@ object DeviceAnchor {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val existing = findAnchor(context)
                 if (existing != null) {
+                    Log.d("DeviceAnchor", "writeUuid: update existing $existing")
                     context.contentResolver.openOutputStream(existing, "wt")?.use { it.write(output.toByteArray(UTF8)) }
                     return
                 }
+                Log.d("DeviceAnchor", "writeUuid: no existing anchor, inserting")
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, FILE_NAME)
                     put(MediaStore.Downloads.MIME_TYPE, "application/json")
                     put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_DIR)
-                    put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val inserted = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: return
+                // 不玩 IS_PENDING：非 pending 的 insert 立即可被本应用 query 到，
+                // 避免「先插后查看不到 → 重复 insert」的时序坑（模拟器 Android 16 实测）。
                 context.contentResolver.openOutputStream(inserted)?.use { it.write(output.toByteArray(UTF8)) }
-                context.contentResolver.update(
-                    inserted,
-                    ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
-                    null,
-                    null,
-                )
                 return
             }
             val file = legacyFile() ?: return
@@ -98,11 +103,15 @@ object DeviceAnchor {
                 arrayOf(FILE_NAME),
                 null,
             ) ?: return null
+            Log.d("DeviceAnchor", "findAnchor: query rows=${cursor.count}")
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
             while (cursor.moveToNext()) {
                 val relativePath = cursor.getString(pathColumn) ?: continue
-                if (relativePath.endsWith(FOLDER_NAME)) {
+                Log.d("DeviceAnchor", "anchor candidate path=$relativePath")
+                // MediaStore 存的是带尾斜杠的形式（"Download/CEOBuddy/"），必须按整段目录名比较；
+                // 只判 endsWith("CEOBuddy") 会永远匹配不上，导致每次写入都新增副本。
+                if (relativePath.trimEnd('/') == RELATIVE_DIR) {
                     return Uri.withAppendedPath(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         cursor.getString(idColumn),
@@ -110,7 +119,8 @@ object DeviceAnchor {
                 }
             }
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("DeviceAnchor", "findAnchor failed", e)
             null
         } finally {
             cursor?.close()

@@ -45,6 +45,11 @@ class MobileRepository(context: Context) {
     }
 
     private fun registerDeviceOnce(): Outcome<Unit> {
+        // 本机已有设备凭证（注册响应落盘）就不重复注册：注册接口虽幂等，但云端冷启动 RTT
+        // 长达十几秒，bind/sso/切换组织前每次都白等一轮。凭证缺失时才真正注册。
+        if (!store.deviceId.isNullOrBlank() && !store.deviceToken.isNullOrBlank()) {
+            return Outcome.Ok(Unit)
+        }
         val fp = DeviceIdentity.ensure(appContext)
         val base = jsonBody(
             "fingerprint" to fp.fingerprint,
@@ -56,7 +61,7 @@ class MobileRepository(context: Context) {
         if (!storedDeviceId.isNullOrBlank()) {
             body = JSONObject(base.toString()).put("device_id", storedDeviceId)
         }
-        return when (val r = api.post(ApiPaths.REGISTER_DEVICE, body)) {
+        return when (val r = api.post(ApiPaths.REGISTER_DEVICE, body, retryable = true)) {
             is ApiClient.Result.Success -> saveRegistration(r, fp.fingerprint)
             is ApiClient.Result.Failure -> {
                 if (r.code == 409 && !storedDeviceId.isNullOrBlank()) {
@@ -64,7 +69,7 @@ class MobileRepository(context: Context) {
                     // 只重试一次，绝不递归触发注册 gate（规范 §8）。
                     store.deviceId = null
                     store.deviceToken = null
-                    when (val retry = api.post(ApiPaths.REGISTER_DEVICE, base)) {
+                    when (val retry = api.post(ApiPaths.REGISTER_DEVICE, base, retryable = true)) {
                         is ApiClient.Result.Success -> saveRegistration(retry, fp.fingerprint)
                         is ApiClient.Result.Failure -> Outcome.Err(retry.code, retry.message)
                     }
@@ -116,6 +121,7 @@ class MobileRepository(context: Context) {
                 val token = r.body?.optString("token").orEmpty()
                 if (token.isBlank()) return@withContext Outcome.Err(r.code, "绑定响应不完整")
                 store.token = token
+                store.boundPhone = phone
                 Outcome.Ok(Unit)
             }
             is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
@@ -133,6 +139,7 @@ class MobileRepository(context: Context) {
                 val token = r.body?.optString("token").orEmpty()
                 if (token.isBlank()) return@withContext Outcome.Err(r.code, "登录响应不完整")
                 store.token = token
+                store.boundPhone = phone.trim()
                 Outcome.Ok(Unit)
             }
             is ApiClient.Result.Failure -> Outcome.Err(r.code, r.message)
@@ -302,6 +309,9 @@ class MobileRepository(context: Context) {
 
     fun logout() = store.clearSession()
 
+    /** 绑定的手机号原文（展示层自行脱敏）；未绑定为 null。 */
+    fun boundPhone(): String? = store.boundPhone
+
     fun apiBase(): String = BuildConfig.API_BASE
 
     // ---- 演示回落 ----
@@ -319,5 +329,11 @@ class MobileRepository(context: Context) {
     companion object {
         /** 单条堆栈上限：够定位，又不至于把后端列撑爆/被截断后丢失头部关键行。 */
         private const val MAX_TRACE_CHARS = 64 * 1024
+
+        /** 身份卡展示用：13800000000 → 138****0000；非 11 位原样返回。 */
+        fun maskPhone(phone: String?): String {
+            val p = phone?.trim().orEmpty()
+            return if (p.length == 11) "${p.take(3)}****${p.takeLast(4)}" else p.ifBlank { "已绑定" }
+        }
     }
 }

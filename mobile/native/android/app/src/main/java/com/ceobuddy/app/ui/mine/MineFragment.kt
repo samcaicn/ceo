@@ -98,11 +98,17 @@ class MineFragment : Fragment() {
     private fun load() {
         viewLifecycleOwner.lifecycleScope.launch {
             val data = runCatching { repo.bootstrap().payload }.getOrNull() ?: return@launch
+            // 与大厅一致：等待响应期间用户可能切走页面，view 已销毁就直接结束。
+            if (_binding == null) return@launch
             payload = data
             val loggedIn = repo.isLoggedIn
             binding.avatarText.text = if (loggedIn) "我" else "游"
-            binding.identityName.text =
-                if (loggedIn) getString(R.string.mine_bind_phone) + "：已绑定" else getString(R.string.guest)
+            // 登录后身份卡直接展示脱敏手机号，不再把设置项标签拼成状态文案。
+            binding.identityName.text = if (!loggedIn) {
+                getString(R.string.guest)
+            } else {
+                MobileRepository.maskPhone(repo.boundPhone())
+            }
             val org = data.organizations.firstOrNull { it.id == data.currentOrgId }
             binding.identityStatus.text = when {
                 !loggedIn -> getString(R.string.mine_account_guest_hint)

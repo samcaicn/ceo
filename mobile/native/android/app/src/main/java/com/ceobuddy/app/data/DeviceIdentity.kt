@@ -20,6 +20,9 @@ object DeviceIdentity {
     private const val PREFS = "ceobuddy_device"
     private const val KEY_UUID = "uuid"
 
+    /** 进程内已回写的 UUID：同进程多次 ensure 只落一次锚点，杜绝重复 insert 副本。 */
+    @Volatile private var anchoredUuid: String? = null
+
     /** ceoSaas 契约盐（规范 §5.1）。改动即为设备主键变更，须走评审与过渡。 */
     const val APP_SALT = "ceobuddy.device-fingerprint.v1"
 
@@ -33,17 +36,18 @@ object DeviceIdentity {
     fun ensure(context: Context): Fingerprint {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // 读取顺序：私有存储 → 跨安装锚点 → 新生成。无论来源，都保证私有存储里有副本。
         val uuid = prefs.getString(KEY_UUID, null)
             ?: DeviceAnchor.readUuid(appContext)
-            ?: UUID.randomUUID().toString().also { fresh ->
-                prefs.edit().putString(KEY_UUID, fresh).apply()
-                DeviceAnchor.writeUuid(appContext, fresh)
-            }
-        // 从锚点恢复的情况下补写私有存储，保证后续读取不走磁盘。
-        if (!prefs.contains(KEY_UUID)) {
+            ?: UUID.randomUUID().toString()
+        if (prefs.getString(KEY_UUID, null) != uuid) {
             prefs.edit().putString(KEY_UUID, uuid).apply()
         }
-        DeviceAnchor.writeUuid(appContext, uuid)
+        // 锚点回写每进程每 uuid 只做一次（写多了会在公共目录留下重复副本）。
+        if (anchoredUuid != uuid) {
+            DeviceAnchor.writeUuid(appContext, uuid)
+            anchoredUuid = uuid
+        }
 
         val model = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(64)
         return Fingerprint(

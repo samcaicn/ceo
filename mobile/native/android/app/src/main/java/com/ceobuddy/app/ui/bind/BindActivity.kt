@@ -39,7 +39,7 @@ class BindActivity : AppCompatActivity() {
 
     private fun renderStatus() {
         binding.identityStatus.text = if (repo.isLoggedIn) {
-            getString(R.string.mine_bind_phone) + "：已绑定"
+            MobileRepository.maskPhone(repo.boundPhone())
         } else {
             getString(R.string.guest)
         }

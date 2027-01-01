@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.ceobuddy.app.App
 import com.ceobuddy.app.R
 import com.ceobuddy.app.data.BootstrapPayload
+import com.ceobuddy.app.data.MobileRepository
 import com.ceobuddy.app.databinding.FragmentHallBinding
 import com.ceobuddy.app.ui.detail.DetailActivity
 import com.google.android.material.chip.Chip
@@ -82,16 +83,26 @@ class HallFragment : Fragment() {
 
     private fun load() {
         viewLifecycleOwner.lifecycleScope.launch {
-            repo.ensureDevice()
+            // 设备注册与启动数据互不依赖（游客态 bootstrap 无需设备头），并发跑缩短首屏等待；
+            // 注册失败不阻断大厅浏览，但必须可见（便于排查网络问题）。
+            val deviceJob = launch {
+                if (repo.ensureDevice() is MobileRepository.Outcome.Err && _binding != null) {
+                    Snackbar.make(binding.root, R.string.hall_device_register_failed, Snackbar.LENGTH_LONG).show()
+                }
+            }
             val result = runCatching { repo.bootstrap() }.getOrElse { error ->
-                Snackbar.make(binding.root, error.message ?: "加载失败", Snackbar.LENGTH_SHORT).show()
+                val root = _binding?.root ?: run { deviceJob.cancel(); return@launch }
+                Snackbar.make(root, error.message ?: "加载失败", Snackbar.LENGTH_SHORT).show()
                 return@launch
             }
+            // 加载期间用户可能切 tab / 离开页面导致 view 销毁，所有 UI 访问必须先查 _binding。
+            val b = _binding ?: run { deviceJob.cancel(); return@launch }
             payload = result.payload
-            binding.offlineBanner.isVisible = result.offline
+            b.offlineBanner.isVisible = result.offline
             buildFilterChips(result.payload)
             bindStats(result.payload)
             renderList()
+            deviceJob.join()
         }
     }
 

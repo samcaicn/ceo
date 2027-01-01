@@ -1,0 +1,59 @@
+{
+  "name": "@penguinharness/agent-sag",
+  "version": "0.2.23",
+  "description": "Search the machine's own files: a whole-disk local index (system directories excluded) backed by the SAG kernel, exposed to the Agent as an MCP server plus a search-first skill.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "skills",
+    "mcp",
+    "knowledge",
+    "rag"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/agent-sag"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "icon.svg",
+    "skills",
+    "hooks",
+    "bin",
+    "dist",
+    "ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@zleap-ai/sag": "0.3.11"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsup && node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/skills": "workspace:*",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

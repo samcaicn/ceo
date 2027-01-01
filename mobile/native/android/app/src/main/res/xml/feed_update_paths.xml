@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  热更下载的 APK 只落在 cacheDir/feed-update/ 下（见 FeedUpdater.DOWNLOAD_DIR）。
+  范围收窄到这里：FileProvider 只暴露这一个目录，不给安装器多余的文件访问权。
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="feed_update"
+        path="feed-update/" />
+</paths>

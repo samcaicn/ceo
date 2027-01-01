@@ -1,0 +1,31 @@
+diff --git a/infra/d1/0065_mobile_crash_reports.sql b/infra/d1/0065_mobile_crash_reports.sql
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/infra/d1/0065_mobile_crash_reports.sql
+@@ -0,0 +1,27 @@
++-- 移动端崩溃上报（诊断用，ceosaas-mobile-api POST /api/crash-reports）。
++-- 与账号资产无关：只存设备指纹 id、端侧版本/机型信息与堆栈原文。
++-- 契约见 ceobuddy 仓库 mobile/native/patches/PR说明-ceosaas-mobile-crash-report.md。
++
++CREATE TABLE IF NOT EXISTS mobile_crash_reports (
++  id              TEXT PRIMARY KEY,
++  device_id       TEXT,
++  app_version     TEXT NOT NULL,
++  version_code    INTEGER NOT NULL DEFAULT 0,
++  android_release TEXT,
++  android_sdk     INTEGER,
++  manufacturer    TEXT,
++  model           TEXT,
++  trace           TEXT NOT NULL,
++  created_at      TEXT NOT NULL
++);
++
++CREATE INDEX IF NOT EXISTS idx_mobile_crash_reports_created_at
++  ON mobile_crash_reports (created_at DESC);
++CREATE INDEX IF NOT EXISTS idx_mobile_crash_reports_device
++  ON mobile_crash_reports (device_id);
++
++-- 常用排查：
++-- SELECT created_at, app_version, version_code, manufacturer, model, substr(trace, 1, 500)
++-- FROM mobile_crash_reports ORDER BY created_at DESC LIMIT 50;

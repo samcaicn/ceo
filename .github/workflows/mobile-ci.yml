@@ -1,0 +1,344 @@
+# The mobile app (uni-app, Vue3 + TS + Vite) is its own pnpm workspace at mobile/app, outside
+# what scripts/ci-plan.mjs selects (packages/*, library/*, plugins/*), so it has its own
+# workflow rather than riding the main run.
+#
+# CI 铁律（本文件的规则，改动需显式说明理由）：
+#   1. 一切合并走分支 + PR，main 只接受 PR；CI 不绿不合。
+#   2. 每个 PR 必须产出可分发的移动端产物：H5、微信小程序包、Android APK。
+#   3. 逻辑层单测 / vue-tsc / 双端构建全部通过才算绿；产物一律上传 artifact，可下载可追责。
+#   4. APK 因 DCloud 授权与签名密钥属外部输入，平时以仓库变量 MOBILE_OFFLINE_PACK 关闭；
+#      开启后缺失任何前置项都要大声失败（禁止静默变绿）。
+#   5. 签名分两套并各司其职（见 native-android job 与 mobile-release.yml）：
+#      PR 侧固定产出 debug 包；仓库配置了 keystore secrets 时**同时**产出正式签名的
+#      release 包并用脚本证明非 debug key；发布链路只接受正式签名包，缺密钥即失败——
+#      绝不把 debug 签名的包装上热更源（会让已装用户覆盖安装报签名冲突）。
+name: Mobile CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/app
+    steps:
+      # corepack fetches the pinned pnpm on first use; enabling again after setup-node puts the
+      # shims next to Node 24 (the same dance .github/actions/setup/action.yml does).
+      - uses: actions/checkout@v5
+      - name: Enable pnpm (corepack)
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm --version
+      # No pnpm store cache here: setup-node resolves one from the repository root, and this
+      # app's lockfile lives in mobile/app. A warm install is ~10s; keep the step simple.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Run pnpm on Node 24
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # Logic-layer unit tests (store/client/pay/markdown/update); the `uni` global is stubbed
+      # in src/test/setup.ts since the suite runs under plain Node.
+      - name: Unit tests (vitest)
+        run: pnpm test
+      - name: Typecheck (vue-tsc)
+        run: pnpm typecheck
+      - name: Build H5
+        run: pnpm build:h5
+      - name: Build WeChat mini-program
+        run: pnpm build:mp-weixin
+      # The bundle a developer imports straight into WeChat DevTools.
+      - name: Upload mini-program bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-mp-weixin
+          path: mobile/app/dist/build/mp-weixin
+          if-no-files-found: error
+          retention-days: 7
+
+  # 铁律 2/3/4：APK 是发布契约的一部分。原生基座包需要 DCloud 离线打包授权与签名密钥，
+  # 所以拆成两个 job：
+  #   - apk-webview（默认跑）：把 H5 产物装进一个最小 WebView 壳，不依赖任何外部授权，
+  #     每个 PR 都有可安装包可下载（无原生模块：指纹/推送等需原生包）。
+  #   - apk-native（开关）：内部维护的离线打包工程 + 证书，由仓库变量与 secrets 驱动。
+  apk-webview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android build tools (aapt2 / d8 / zipalign / apksigner)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-34 build-tools;34.0.0 platform-tools"
+      - name: Install pnpm and build the H5 bundle
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm build:h5
+      - name: Assemble the WebView shell APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The APK version must match the app's single source of truth (package.json),
+          # the same field the launcher feeds to the hot-update check.
+          VERSION=$(node -p "require('./package.json').version")
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          PLATFORM="$ANDROID_HOME/platforms/android-34/android.jar"
+          rm -rf /tmp/apkbuild
+          mkdir -p /tmp/apkbuild/assets/www /tmp/apkbuild/res/layout /tmp/apkbuild/java/com/ceobuddy /tmp/apkbuild/gen /tmp/apkbuild/classes
+          cp -r "$GITHUB_WORKSPACE/mobile/app/dist/build/h5/." /tmp/apkbuild/assets/www/
+          # functions/ 与 wrangler.toml 是 Pages 部署专用（同域 /api 代理与服务绑定声明），
+          # 不是 WebView 负载：既不该进 APK，也不该进热更素材（见 release:materials --exclude）。
+          rm -rf /tmp/apkbuild/assets/www/functions /tmp/apkbuild/assets/www/wrangler.toml
+          # file:// 下必须用相对路径引用资源
+          sed -i 's#\(src\|href\)="/assets/#\1="./assets/#g' /tmp/apkbuild/assets/www/index.html
+          cd /tmp/apkbuild
+          cat > AndroidManifest.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.ceobuddy"
+              android:versionCode="1"
+              android:versionName="$VERSION">
+            <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <!-- 仅 Android 5-9 的 Downloads 锚点需要；Android 10+ 走 MediaStore，无需存储权限。 -->
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+                android:maxSdkVersion="28"/>
+            <application android:label="CEOBuddy" android:usesCleartextTraffic="false"
+                android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          cat > res/layout/activity_main.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <WebView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/web"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"/>
+          XML
+          # 原生壳源码在仓库里维护（含抗卸载设备锚点 DeviceAnchor），CI 只负责装配。
+          cp "$GITHUB_WORKSPACE/mobile/app/native/android/MainActivity.java" java/com/ceobuddy/
+          cp "$GITHUB_WORKSPACE/mobile/app/native/android/DeviceAnchor.java" java/com/ceobuddy/
+          # heredoc 内容继承了 YAML 块的十个空格，生成文件前去掉，避免 XML 带缩进前缀
+          for f in AndroidManifest.xml res/layout/activity_main.xml; do
+            sed -i 's/^          //' "$f"
+          done
+          "$BT/aapt2" compile --dir res -o compiled-res.zip
+          "$BT/aapt2" link -o unsigned.apk -I "$PLATFORM" --manifest AndroidManifest.xml \
+              -A assets --java gen compiled-res.zip
+          find gen java -name '*.java' > sources.txt
+          javac -source 8 -target 8 -cp "$PLATFORM" -d classes @sources.txt
+          "$BT/d8" --lib "$PLATFORM" --release --output . $(find classes -name '*.class')
+          cp unsigned.apk app.apk
+          zip -q -j app.apk classes.dex
+          "$BT/zipalign" -f 4 app.apk aligned.apk
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
+              --out "ceobuddy-$VERSION.apk" aligned.apk
+          ls -l "ceobuddy-$VERSION.apk"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-apk
+          path: /tmp/apkbuild/ceobuddy-*.apk
+          if-no-files-found: error
+
+  # 原生基座包（需授权）：HBuilderX 云打包之外的 CI 通路，前置项均为 secrets/变量，不在仓库里。
+  # 前置项（均为 secrets/变量，不在仓库里）：
+  #   MOBILE_OFFLINE_PACK=true          仓库变量，总开关
+  #   MOBILE_OFFLINE_PROJECT_URL        离线打包工程 zip（含 gradlew）
+  #   DCLOUD_APPKEY                     离线打包授权 appkey
+  #   ANDROID_KEYSTORE_BASE64/_PASSWORD/ALIAS/_PASSWORD  签名证书
+  # 开关关闭时本 job 直接跳过（PR 仍须靠上面的 build job 变绿）；开启后缺任何一项即报错。
+  apk:
+    runs-on: ubuntu-latest
+    if: vars.MOBILE_OFFLINE_PACK == 'true'
+    env:
+      PROJECT_ARCHIVE_URL: ${{ secrets.MOBILE_OFFLINE_PROJECT_URL }}
+      DCLOUD_APPKEY: ${{ secrets.DCLOUD_APPKEY }}
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Assert prerequisites (no silent green)
+        run: |
+          test -n "$PROJECT_ARCHIVE_URL" || { echo "::error::secret MOBILE_OFFLINE_PROJECT_URL missing"; exit 1; }
+          test -n "$DCLOUD_APPKEY" || { echo "::error::secret DCLOUD_APPKEY missing"; exit 1; }
+          test -n "$KEYSTORE_BASE64" || { echo "::error::secret ANDROID_KEYSTORE_BASE64 missing"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD" \
+            || { echo "::error::keystore credentials incomplete (PASSWORD/ALIAS/KEY_PASSWORD)"; exit 1; }
+      - name: Install Android SDK (platform 34, build-tools 34)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-34 build-tools;34.0.0 platform-tools"
+      - name: Build uni-app native resources
+        working-directory: mobile/app
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.18.0 --activate
+          pnpm install --frozen-lockfile
+          pnpm build:app
+      - name: Inject app resources and signing into the offline project
+        run: |
+          curl -fsSL "$PROJECT_ARCHIVE_URL" -o /tmp/offline-project.zip
+          unzip -q /tmp/offline-project.zip -d /tmp/offline-project
+          # 约定：压缩包根即 gradle 工程，App 资源目录固定为 assets/www（由该工程自行保证）。
+          APP_RES=$(find /tmp/offline-project -maxdepth 3 -type d -path '*/assets/www' | head -n 1)
+          test -n "$APP_RES" || { echo "::error::offline project layout changed: no assets/www"; exit 1; }
+          rm -rf "$APP_RES"
+          cp -r mobile/app/dist/build/app "$APP_RES"
+          echo "$DCLOUD_APPKEY" > "$(dirname "$APP_RES")/appkey"
+          echo "$KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
+          {
+            echo "storeFile=/tmp/release.keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > /tmp/offline-project/signing.properties
+      - name: Assemble release APK
+        working-directory: /tmp/offline-project
+        run: ./gradlew assembleRelease -PsigningProps=signing.properties --no-daemon
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-apk-native
+          path: /tmp/offline-project/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # 热更 feed 签名自检（新增通路，理由：发布链路 mobile-release.yml 依赖 publish.mjs 的
+  # Ed25519 实现；本地验过的 OpenSSL/Node 运行时未必等于 CI 运行时，故用 RFC 8032 向量
+  # 在 PR 阶段就证明签名/验签一致，免私钥、零外部输入，失败即红）。
+  feed-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # 本 job 只用 node 自带 test 运行器，不需要包管理器缓存；显式关掉 v5 默认开启的
+      # package-manager-cache（否则它会去找 pnpm，而本 job 未 corepack enable，直接报错）。
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Ed25519 self-test vectors (no private key)
+        run: node mobile/hotupdate/publish.mjs --self-test
+
+  # 纯原生客户端（mobile/native/android）：不依赖 H5/DCloud 离线打包授权，因此纳入同一 workflow，
+  # 每个 PR 都跑逻辑层单测 + debug APK（铁律 3：单测/构建全绿才算绿，产物可下载追责）。
+  # 说明：本 job 是新增通路，不改既有 H5/APK 规则；CI 文件顶部「改动需显式说明理由」在此备注。
+  #
+  # 双签名（铁律 5）：
+  #   - debug 包：永远产出（ceobuddy-native-debug），供功能验证；
+  #   - release 包：仅当 secrets 里有 keystore（ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD）
+  #     时经 scripts/build-signed-release.sh 构建并验签（ceobuddy-native-release）；
+  #     没有密钥就只缺正式包，PR 不红——发布侧另有强制闸门。
+  native-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/native/android
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      HAS_V1_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK (platform 35, build-tools 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+      - name: Unit tests + debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-native-debug
+          path: mobile/native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build signed release APK (keystore secrets present)
+        if: env.HAS_V1_KEYSTORE == 'true'
+        shell: bash
+        run: bash scripts/build-signed-release.sh
+      - name: Upload signed release APK
+        if: env.HAS_V1_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-native-release
+          path: mobile/native/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # 「不同签名」契约守护（纯源码锚点，不需要 Android SDK / 密钥 / 网络）：
+  # 钉住三条不变量——release 挂 jev 正式签名、CI 双签名通路存在且发布链路只收正式包，
+  # 防止某次改动把 release 悄悄签回 debug key（v2 曾真实踩过「构建绿了但签错 key」）。
+  signing-contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/native/android
+    steps:
+      - uses: actions/checkout@v5
+      # 同 feed-self-test：纯源码锚点测试，不需要 pnpm 缓存（见上一处注释）。
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Signing contract tests
+        run: node --test scripts/signing-contract.test.mjs

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp"
+            android:paddingTop="10dp">
+
+            <ImageButton
+                android:id="@+id/back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_back"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/org_join_title"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 未绑定身份：组织操作需要先有账号（与 H5 同口径），先引导去绑定 -->
+        <TextView
+            android:id="@+id/org_login_gate"
+            style="@style/BodyText"
+            android:layout_marginTop="12dp"
+            android:text="@string/org_login_gate"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/org_go_bind"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/org_go_bind"
+            android:visibility="gone" />
+
+        <!-- 我的企业：当前组织以云端 members.current_tenant_id 为准，点按即切换 -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/org_card"
+            style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_org_section" />
+                <TextView style="@style/BodyText" android:text="@string/org_switch_hint" />
+                <LinearLayout
+                    android:id="@+id/org_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+                <TextView
+                    android:id="@+id/org_empty"
+                    style="@style/BodyText"
+                    android:text="@string/org_empty"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 新建企业：组织机制归 ceoSaas，App 只引导去对话，不自造入口 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/org_join_create_section" />
+                <TextView style="@style/BodyText" android:text="@string/org_join_create_hint" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 加入已有企业：输入对方分享的 8 位邀请码（分享码的输入场景收口在这里） -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/join_card"
+            style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/org_join_section" />
+
+                <TextView style="@style/FieldLabel" android:text="@string/org_join_input_label" />
+
+                <EditText
+                    android:id="@+id/org_code_input"
+                    style="@style/InputField"
+                    android:hint="@string/org_join_hint"
+                    android:inputType="number"
+                    android:maxLength="8"
+                    android:maxLines="1" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/org_join_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/org_join_action" />
+
+                <TextView
+                    android:id="@+id/org_result_message"
+                    style="@style/BodyText"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/cyan"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
+</androidx.core.widget.NestedScrollView>

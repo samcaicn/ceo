@@ -1,0 +1,191 @@
+diff --git a/pages-admin/wrangler.toml b/pages-admin/wrangler.toml
+index df990b6..e6838ce 100644
+--- a/pages-admin/wrangler.toml
++++ b/pages-admin/wrangler.toml
+@@ -16,4 +16,10 @@ service = "ceosaas-billing"
+ 
+ [[env.production.services]]
+ binding = "FEISHU"
+-service = "ceosaas-tup-feishu"   # 事件入站 /auth/feishu/*/admin/feishu/* 同一 binding（管理面复用通道 Worker）
+\ No newline at end of file
++service = "ceosaas-tup-feishu"   # 事件入站 /auth/feishu/*/admin/feishu/* 同一 binding（管理面复用通道 Worker）
++
++# CEOBuddy 移动客户端用户面入口：/mobile/api/* → ceosaas-mobile-api（与后台 API/BILLING 隔离，
++# 移动端发布节奏独立；Workers 间仍走 binding，无公网直连）。
++[[env.production.services]]
++binding = "MOBILE"
++service = "ceosaas-mobile-api"
+\ No newline at end of file
+diff --git a/pages-admin/functions/mobile/api/[[path]].js b/pages-admin/functions/mobile/api/[[path]].js
+new file mode 100644
+index 0000000..38cb070
+--- /dev/null
++++ b/pages-admin/functions/mobile/api/[[path]].js
+@@ -0,0 +1,31 @@
++// /mobile/api/* —— CEOBuddy 移动客户端的同域入口：经 Service Binding `MOBILE`
++// 转发到 ceosaas-mobile-api Worker（Workers 间一律 binding，不走公网）。
++//
++// 路径归一化：客户端请求 /mobile/api/devices/register → Worker 侧内部路径
++// /api/devices/register（mobile-api 的路由按后端归一化前缀 `/api` 设计）。
++// 与 /api/*（管理后台 → ceosaas-api）互不影响：本函数只服务移动用户面。
++export async function onRequest({ request, env }) {
++  const url = new URL(request.url);
++  const upstreamPath = url.pathname.replace(/^\/mobile\/api(?=$|\/)/, '/api') || '/api';
++  const headers = new Headers(request.headers);
++  const method = request.method.toUpperCase();
++  const hasBody = method !== 'GET' && method !== 'HEAD';
++  // 移动端接口都是小体积 JSON；先读成 ArrayBuffer 再转发，避免流式 body 在
++  // 部分运行时要求 duplex 选项（同时保持 Content-Length 与实体一致）。
++  const body = hasBody ? await request.arrayBuffer() : undefined;
++  const res = await env.MOBILE.fetch(
++    new Request(`https://ceosaas-mobile-api.internal${upstreamPath}${url.search}`, {
++      method,
++      headers,
++      body,
++      redirect: 'manual',
++    }),
++  );
++  const out = new Headers();
++  res.headers.forEach((v, k) => {
++    if (k === 'content-encoding' || k === 'transfer-encoding') return; // 交由边缘重新编码
++    out.set(k, v);
++  });
++  out.set('cache-control', 'no-store');
++  return new Response(res.body, { status: res.status, headers: out });
++}
+diff --git a/pages-admin/test/mobile-api-proxy.test.ts b/pages-admin/test/mobile-api-proxy.test.ts
+new file mode 100644
+index 0000000..6095068
+--- /dev/null
++++ b/pages-admin/test/mobile-api-proxy.test.ts
+@@ -0,0 +1,130 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++/**
++ * CEOBuddy 移动客户端入口（pages-admin `/mobile/api/*`）。
++ *
++ * 契约：同域薄转发到 ceosaas-mobile-api（binding MOBILE），仅把对外前缀
++ * `/mobile/api` 归一化为后端约定的 `/api`；query/header/body/method 原样透传，
++ * 响应头除分帧头外原样回传并强制 `cache-control: no-store`。
++ */
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++const funcPath = path.join(here, '../functions/mobile/api/[[path]].js');
++const mod = (await import(pathToFileURL(funcPath).href)) as {
++  onRequest(ctx: {
++    request: Request;
++    env: { MOBILE: { fetch(req: Request): Promise<Response> } };
++  }): Promise<Response>;
++};
++
++interface Call {
++  url: string;
++  method: string;
++  headers: Headers;
++  body: string | null;
++}
++
++function makeCtx(
++  pathname: string,
++  init: { method?: string; headers?: Record<string, string>; body?: string; res?: Response } = {},
++  calls: Call[],
++) {
++  const url = `https://ceosaas-admin.pages.dev${pathname}`;
++  const request = new Request(url, {
++    method: init.method ?? 'GET',
++    headers: init.headers,
++    body: init.body,
++  });
++  const res =
++    init.res ??
++    new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
++  const env = {
++    MOBILE: {
++      fetch: async (req: Request) => {
++        calls.push({
++          url: req.url,
++          method: req.method,
++          headers: req.headers,
++          body: req.method === 'GET' || req.method === 'HEAD' ? null : await req.text(),
++        });
++        return res;
++      },
++    },
++  };
++  return { request, env } as unknown as Parameters<typeof mod.onRequest>[0];
++}
++
++test('/mobile/api/bootstrap → 上游 /api/bootstrap（GET 无 body）', async () => {
++  const calls: Call[] = [];
++  const res = await mod.onRequest(makeCtx('/mobile/api/bootstrap', {}, calls));
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0]!.url, 'https://ceosaas-mobile-api.internal/api/bootstrap');
++  assert.equal(calls[0]!.method, 'GET');
++  assert.equal(calls[0]!.body, null);
++  assert.equal(res.status, 200);
++});
++
++test('/mobile/api 精确路径（无尾斜杠）→ 上游 /api', async () => {
++  const calls: Call[] = [];
++  await mod.onRequest(makeCtx('/mobile/api', {}, calls));
++  assert.equal(calls[0]!.url, 'https://ceosaas-mobile-api.internal/api');
++});
++
++test('POST /mobile/api/auth/bind → 上游 /api/auth/bind，body 与 header 透传', async () => {
++  const calls: Call[] = [];
++  const res = await mod.onRequest(
++    makeCtx(
++      '/mobile/api/auth/bind',
++      {
++        method: 'POST',
++        headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
++        body: '{"phone":"13800000000","code":"123456"}',
++        res: new Response('{"message":"手机号或验证码不正确"}', {
++          status: 400,
++          headers: { 'content-type': 'application/json' },
++        }),
++      },
++      calls,
++    ),
++  );
++  assert.equal(calls[0]!.url, 'https://ceosaas-mobile-api.internal/api/auth/bind');
++  assert.equal(calls[0]!.method, 'POST');
++  assert.equal(calls[0]!.body, '{"phone":"13800000000","code":"123456"}');
++  assert.equal(calls[0]!.headers.get('authorization'), 'Bearer t');
++  assert.equal(res.status, 400);
++  assert.match(await res.text(), /手机号或验证码不正确/);
++});
++
++test('query 原样保留：/mobile/api/pay/orders/MO1?chan=wx → /api/pay/orders/MO1?chan=wx', async () => {
++  const calls: Call[] = [];
++  await mod.onRequest(makeCtx('/mobile/api/pay/orders/MO1?chan=wx', {}, calls));
++  assert.equal(calls[0]!.url, 'https://ceosaas-mobile-api.internal/api/pay/orders/MO1?chan=wx');
++});
++
++test('响应头透传并强制 no-store；transfer-encoding 交由边缘重新编码', async () => {
++  const calls: Call[] = [];
++  const res = await mod.onRequest(
++    makeCtx(
++      '/mobile/api/bootstrap',
++      {
++        res: new Response('{"ok":true}', {
++          status: 200,
++          headers: {
++            'content-type': 'application/json',
++            'cache-control': 'max-age=60',
++            'transfer-encoding': 'chunked',
++            'x-request-id': 'req_1',
++          },
++        }),
++      },
++      calls,
++    ),
++  );
++  assert.equal(res.headers.get('content-type'), 'application/json');
++  assert.equal(res.headers.get('x-request-id'), 'req_1');
++  assert.equal(res.headers.get('cache-control'), 'no-store');
++  assert.equal(res.headers.get('transfer-encoding'), null);
++});

@@ -1,0 +1,168 @@
+# CEOBuddy 桌面端发行管线（下游自有，与 mu 完全分离）。
+#
+# 触发：推 v* tag，或手动 dispatch 指定 tag。
+# 链路：desktop-build.yml 的三平台矩阵（Windows / macOS / Linux）-> 校验签名与更新元数据
+#   -> 汇总 artifact（前缀 ceobuddy-desktop-*）-> 生成 SHA256SUMS.desktop。
+#
+# 【源码保护模型（下游自定，2026-12-29）】
+#   - CI 只建 GitHub Actions artifact，**从不创建 GitHub Release**（没有 softprops/action-gh-release）；
+#   - 构建成功后 cleanup job 立刻删除本次触发的 v* tag 与同 commit 的 rel/**、release/** 临时分支：
+#     远端任何时刻都不留存完整源码（main 只有空白 README，完整工程只在本地与 short-lived 临时分支）；
+#   - 升级包只存在于本次 run 的 artifacts（public 仓库对登录用户可见，默认保留 90 天），
+#     自己的更新服务/用户升级只从这里取，不依赖长期存在的 Release。
+#   - 失败时不清理（success() 才删），保留现场便于排查。
+#
+# 与上游 release.yml 的区别（上游 release.yml 已随 manifest.drop.workflows 删除）：
+#   - 只发桌面端安装包与 electron-updater 元数据（latest*.yml / *.blockmap），
+#     不发 CLI 产物、不 publish npm、不推 Docker 镜像、不同步阿里云 OSS；
+#   - artifact 与 Release 名都与 mu（hosts/mu，artifact 前缀 aibuddy-*）分开存放。
+#
+# 前置仓库配置：
+#   - desktop-build.yml 矩阵引用的 Environment `desktop-build` / `apple-signing`
+#     需配置签名密钥（macOS：CSC_LINK/CSC_KEY_PASSWORD/APPLE_ID/APPLE_TEAM_ID/
+#     APPLE_APP_SPECIFIC_PASSWORD；Windows：EVSIGN_CLIENT/EVSIGN_KEY）。
+#     未配置时可用 dispatch 的 require_signing=false 出未签名包（仅测试用）。
+name: CEOBuddy Desktop Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.26)；须在本地已推送/存在"
+        required: true
+        type: string
+      staging_branch:
+        description: "可选：随本次一并删除的临时分支名（如 rel/v0.2.26）"
+        required: false
+        type: string
+      require_signing:
+        description: "缺签名密钥即失败（CI 真发布请开）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      require_macos_signing: ${{ github.event_name == 'push' || inputs.require_signing }}
+      require_windows_signing: ${{ github.event_name == 'push' || inputs.require_signing }}
+
+  # electron-updater 差分更新与完整性校验共用一份 SHA256SUMS.desktop；原来它是 Release 附件，
+  # 现在改为独立 artifact，随构建产物一起留在本次 run 里。
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ceobuddy-desktop-*
+          merge-multiple: true
+          path: desktop-artifacts
+
+      - name: Generate checksums
+        run: |
+          cd desktop-artifacts
+          sha256sum -- \
+            ceobuddy-desktop-* \
+            latest*.yml \
+            *.blockmap > SHA256SUMS.desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ceobuddy-desktop-checksums
+          path: desktop-artifacts/SHA256SUMS.desktop
+
+  # 构建成功后删除本次 tag 与临时分支：远端不留源码，只留下本次 run 的记录与 artifacts。
+  cleanup:
+    name: Delete release tag and staging branch
+    needs: [build, checksums]
+    if: success()
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Resolve tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+            explicit_branch="${{ inputs.staging_branch }}"
+          else
+            tag="${{ github.ref_name }}"
+            explicit_branch=""
+          fi
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "error: release tag must look like vX.Y.Z: $tag" >&2; exit 1 ;;
+          esac
+          {
+            echo "tag=$tag"
+            echo "explicit_branch=$explicit_branch"
+          } >> "$GITHUB_OUTPUT"
+
+      # checkout 到 tag 自身（fetch-depth 0），以它的 commit 反查需要清理的临时分支。
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Delete matching staging branches
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          EXPLICIT_BRANCH: ${{ steps.meta.outputs.explicit_branch }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse "$TAG^{commit}")"
+          echo "tag $TAG -> commit $commit"
+
+          # 候选分支：显式指定的那个，加上所有 HEAD 恰为本 tag commit 的 rel/** 与 release/** 分支。
+          candidates="$EXPLICIT_BRANCH"
+          while read -r sha ref; do
+            branch="${ref#refs/heads/}"
+            case "$branch" in
+              rel/*|release/*)
+                [ "$sha" = "$commit" ] && candidates="$candidates $branch"
+                ;;
+            esac
+          done < <(git ls-remote --heads origin)
+
+          for branch in $candidates; do
+            [ -n "$branch" ] || continue
+            encoded="$(node -pe 'encodeURIComponent(process.argv[1])' "$branch")"
+            code="$(curl -sS -o /tmp/cleanup-branch.out -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/refs/heads/$encoded")"
+            if [ "$code" = "204" ]; then
+              echo "deleted branch $branch"
+            elif [ "$code" = "422" ]; then
+              echo "branch $branch already gone"
+            else
+              echo "failed to delete branch $branch (HTTP $code)"; cat /tmp/cleanup-branch.out; exit 1
+            fi
+          done
+
+      - name: Delete the release tag
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          encoded="$(node -pe 'encodeURIComponent(process.argv[1])' "$TAG")"
+          code="$(curl -sS -o /tmp/cleanup-tag.out -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/refs/tags/$encoded")"
+          if [ "$code" = "204" ]; then
+            echo "deleted tag $TAG"
+          elif [ "$code" = "422" ]; then
+            echo "tag $TAG already gone"
+          else
+            echo "failed to delete tag $TAG (HTTP $code)"; cat /tmp/cleanup-tag.out; exit 1
+          fi

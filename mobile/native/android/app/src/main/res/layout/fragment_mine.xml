@@ -221,7 +221,7 @@
             android:id="@+id/update_status"
             style="@style/BodyText"
             android:layout_marginHorizontal="4dp"
-            android:text="@string/mine_update_source" />
+            android:text="@string/mine_version" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/update_button"

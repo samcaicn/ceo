@@ -19,8 +19,8 @@ android {
         applicationId = "com.ceobuddy.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.1.10"
+        versionCode = 12
+        versionName = "0.1.12"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         // 「我的」闪退修复后的验证包：release 也抓未捕获异常堆栈（见 App.installCrashCapture），
         // 便于确认修复彻底；正式收口版本再改回 false / 移除。

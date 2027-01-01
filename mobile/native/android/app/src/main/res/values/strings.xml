@@ -10,7 +10,7 @@
     <string name="hall_subtitle">看见每个能力怎么干活，开通就能聊</string>
     <string name="hall_stat_orgs">组织</string>
     <string name="hall_stat_enabled">已开通能力</string>
-    <string name="hall_stat_balance">余额（分）</string>
+    <string name="hall_stat_balance">今日剩余条数</string>
     <string name="hall_search_hint">搜索能力名称 / 分类 / 描述</string>
     <string name="filter_all">全部</string>
     <string name="filter_enabled">已开通</string>
@@ -49,10 +49,10 @@
     <string name="mine_share_generate">生成 8 位分享码</string>
     <string name="mine_share_copy">复制</string>
     <string name="mine_join_code">输入邀请码加入组织</string>
-    <string name="mine_join_hint">8 位数字，10 分钟内有效</string>
+    <string name="mine_join_hint">8 位数字，7 天内有效</string>
     <string name="mine_join_action">加入</string>
-    <string name="mine_wallet_balance">余额（分）</string>
-    <string name="mine_wallet_today">今日剩余（分）</string>
+    <string name="mine_wallet_balance">今日剩余条数</string>
+    <string name="mine_wallet_today">今日总额度</string>
     <string name="mine_recharge">充值</string>
     <string name="mine_channel_wxpay">微信支付</string>
     <string name="mine_channel_alipay">支付宝</string>
@@ -62,7 +62,6 @@
     <string name="mine_clear_local">清空本机内容</string>
     <string name="mine_version">版本</string>
     <string name="mine_check_update">检查更新</string>
-    <string name="mine_update_source">热更源</string>
     <string name="update_found_title">发现新版本</string>
     <string name="update_found_body">当前 %1$s → %2$s\n\n%3$s</string>
     <string name="update_action_download">下载并安装</string>
@@ -79,7 +78,7 @@
     <string name="bind_title">账号绑定</string>
     <string name="bind_entry">手机号绑定 / 微信登录</string>
     <string name="bind_phone_label">手机号</string>
-    <string name="bind_hint">未绑定身份时以游客身份浏览；绑定后可使用组织与支付等能力。</string>
+    <string name="bind_hint">未绑定身份时以游客身份浏览；填写手机号后可一键登录，使用组织与支付等能力。</string>
     <string name="org_switch">当前组织</string>
     <string name="role_owner">owner</string>
     <string name="guest">游客</string>

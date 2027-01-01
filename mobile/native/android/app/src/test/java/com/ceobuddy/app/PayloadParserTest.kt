@@ -46,7 +46,7 @@ class PayloadParserTest {
               "description": "多源检索"
             }
           ],
-          "wallet": { "balanceFen": 8800, "todayRemainingFen": 1200 }
+          "wallet": { "remaining_msgs": 800, "limit_msgs": 1000, "used_msgs": 200 }
         }
     """.trimIndent()
 
@@ -57,7 +57,9 @@ class PayloadParserTest {
         assertEquals(1, payload.organizations.size)
         assertEquals("owner", payload.organizations[0].role)
         assertEquals(2, payload.capabilities.size)
-        assertEquals(8800, payload.wallet.balanceFen)
+        assertEquals(800, payload.wallet.remainingMsgs)
+        assertEquals(1000, payload.wallet.limitMsgs)
+        assertEquals(200, payload.wallet.usedMsgs)
     }
 
     @Test

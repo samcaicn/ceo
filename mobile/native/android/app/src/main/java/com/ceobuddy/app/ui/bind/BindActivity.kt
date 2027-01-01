@@ -61,8 +61,14 @@ class BindActivity : AppCompatActivity() {
     }
 
     private fun ssoLogin() {
+        // 云端按手机号归一身份（persons.phone）：没填手机号就无法完成一键登录。
+        val phone = binding.phoneInput.text.toString().trim()
+        if (!PHONE_PATTERN.matches(phone)) {
+            showMessage("请先填写 11 位手机号，再一键登录")
+            return
+        }
         lifecycleScope.launch {
-            when (val r = repo.sso("wechat")) {
+            when (val r = repo.sso("wechat", phone)) {
                 is MobileRepository.Outcome.Ok -> succeed("登录成功")
                 is MobileRepository.Outcome.Err -> showMessage(r.message)
             }

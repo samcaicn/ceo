@@ -99,8 +99,12 @@ class MobileRepository(context: Context) {
         }
     }
 
-    suspend fun sso(provider: String): Outcome<Unit> = withContext(Dispatchers.IO) {
-        when (val r = api.post(ApiPaths.SSO, jsonBody("provider" to provider))) {
+    /**
+     * SSO 一键登录：手机号为必填（identity=by_phone）。云端按 persons.phone 归一到同一个人，
+     * 缺号会被后端拒绝（400「请提供手机号完成绑定」），所以这里必须携带用户填写的手机号。
+     */
+    suspend fun sso(provider: String, phone: String): Outcome<Unit> = withContext(Dispatchers.IO) {
+        when (val r = api.post(ApiPaths.SSO, jsonBody("provider" to provider, "phone" to phone.trim()))) {
             is ApiClient.Result.Success -> {
                 val token = r.body?.optString("token").orEmpty()
                 if (token.isBlank()) return@withContext Outcome.Err(r.code, "登录响应不完整")

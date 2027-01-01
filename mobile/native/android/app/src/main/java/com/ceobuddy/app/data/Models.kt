@@ -39,7 +39,8 @@ data class Organization(
     val status: String,
 )
 
-data class Wallet(val balanceFen: Int, val todayRemainingFen: Int)
+/** 额度视图：唯一事实源 billing quotas(free_msgs)，与后端 WalletDto 同口径（条数，不是金额）。 */
+data class Wallet(val remainingMsgs: Int, val limitMsgs: Int, val usedMsgs: Int)
 
 data class BootstrapPayload(
     val organizations: List<Organization>,
@@ -73,8 +74,9 @@ object PayloadParser {
             currentOrgId = root.optString("currentOrgId"),
             capabilities = caps,
             wallet = Wallet(
-                balanceFen = wallet?.optInt("balanceFen") ?: 0,
-                todayRemainingFen = wallet?.optInt("todayRemainingFen") ?: 0,
+                remainingMsgs = wallet?.optInt("remaining_msgs") ?: 0,
+                limitMsgs = wallet?.optInt("limit_msgs") ?: 0,
+                usedMsgs = wallet?.optInt("used_msgs") ?: 0,
             ),
         )
     }

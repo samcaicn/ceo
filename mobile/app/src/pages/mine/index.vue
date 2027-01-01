@@ -11,7 +11,7 @@ import {
 } from "@/api/requestLog";
 import { rechargeAndPay } from "@/api/pay";
 import { isAppPlatform, platformName } from "@/api/platform";
-import { manifestUrl, runUpdateCheck } from "@/update";
+import { runUpdateCheck } from "@/update";
 import {
   clearRecent,
   loadFavorites,
@@ -69,16 +69,6 @@ const currentOrg = computed(() => state.organizations.find((org) => org.id === s
 const appVersion = __APP_VERSION__;
 // 手机号 / 短信绑定入口暂时下线：保留实现与单测，便于后续恢复；SSO 登录不受影响。
 const phoneBindingEnabled = false;
-const updateManifest = manifestUrl(appVersion);
-const updateConfigured = Boolean(updateManifest);
-// Shows which host the launch check reads (production feed unless overridden by env).
-const updateHost = computed(() => {
-  try {
-    return new URL(updateManifest).host;
-  } catch {
-    return "";
-  }
-});
 const apiHost = client.API_BASE.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 const dataSource = computed(() => (state.offline ? "离线演示数据" : "云端实时数据"));
 
@@ -149,13 +139,16 @@ async function bind() {
 }
 
 async function sso() {
-  // 云端按手机号归一到同一个人：没有登记手机号就无法完成 SSO，不能凭空造一个身份。
-  if (!state.phone) {
-    uni.showToast({ title: "请先绑定手机号再一键登录", icon: "none" });
+  // 云端按手机号归一到同一个人：SSO 必须带手机号（identity=by_phone），
+  // 否则会造出与手机号并行的第二套身份。手机号就在当前卡片填写。
+  const value = phone.value.trim();
+  if (!/^1[3-9]\d{9}$/.test(value)) {
+    uni.showToast({ title: "先填 11 位手机号再一键登录", icon: "none" });
     return;
   }
   try {
-    await store.bindWithSso("wechat", state.phone);
+    await store.bindWithSso("wechat", value);
+    phone.value = "";
   } catch (error) {
     uni.showToast({
       title: error instanceof Error ? error.message : "登录失败",
@@ -352,7 +345,8 @@ function navigate(tab: TabName) {
       </view>
     </view>
 
-    <!-- 手机号 / 短信绑定暂时下线：把 phoneBindingEnabled 改回 true 即可恢复。 -->
+    <!-- 手机号 / 短信绑定暂时下线：把 phoneBindingEnabled 改回 true 即可恢复。
+         SSO 一键登录仍然要求先填手机号：云端按 persons.phone 归一身份。 -->
     <view v-if="phoneBindingEnabled && !state.phone" class="card">
       <text class="card-title">绑定身份</text>
       <input v-model="phone" class="field" type="number" placeholder="手机号" maxlength="11" />
@@ -364,7 +358,15 @@ function navigate(tab: TabName) {
     </view>
     <view v-if="!phoneBindingEnabled && !state.phone" class="card">
       <text class="card-title">绑定身份</text>
+      <input
+        v-model="phone"
+        class="field"
+        type="number"
+        placeholder="手机号"
+        maxlength="11"
+      />
       <button class="ghost" @tap="sso">一键登录（SSO）</button>
+      <text class="hint">输入手机号即可登录；云端按手机号归一到同一账号。</text>
     </view>
 
     <view class="card">
@@ -439,12 +441,6 @@ function navigate(tab: TabName) {
       <view class="kv">
         <text class="kv-key">接口环境</text>
         <text class="kv-value">{{ apiHost }}</text>
-      </view>
-      <view class="kv">
-        <text class="kv-key">热更清单</text>
-        <text class="kv-value">
-          {{ updateConfigured ? `已配置 · ${updateHost}` : "未配置（整包发布）" }}
-        </text>
       </view>
       <view class="actions">
         <button class="mini" @tap="checkUpdate">检查更新</button>

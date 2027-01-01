@@ -63,8 +63,9 @@ class MineFragment : Fragment() {
             repo.clearLocalContent()
             renderLocalContent()
         }
+        // 只展示本机版本号；热更 feed 地址属于内部信息，不上界面。
         binding.updateStatus.text =
-            getString(R.string.mine_update_source) + "：" + FeedUpdater.DEFAULT_BASE_URL
+            getString(R.string.mine_version) + " " + FeedUpdater.installedVersion(requireContext())
         binding.updateButton.setOnClickListener { checkUpdate() }
 
         selectChannel(CHANNEL_WXPAY)
@@ -93,10 +94,11 @@ class MineFragment : Fragment() {
             } else {
                 getString(R.string.guest)
             }
+            // 额度口径：今日剩余可发送条数（billing quotas.free_msgs），不是金额。
             binding.walletBalance.text =
-                getString(R.string.mine_wallet_balance) + "\n" + data.wallet.balanceFen
+                getString(R.string.mine_wallet_balance) + "\n" + data.wallet.remainingMsgs
             binding.walletToday.text =
-                getString(R.string.mine_wallet_today) + "\n" + data.wallet.todayRemainingFen
+                getString(R.string.mine_wallet_today) + "\n" + data.wallet.limitMsgs
 
             val names = data.organizations.map { it.name }
             binding.orgSpinner.adapter = ArrayAdapter(

@@ -98,7 +98,7 @@ class HallFragment : Fragment() {
     private fun bindStats(data: BootstrapPayload) {
         binding.statOrgsValue.text = data.organizations.size.toString()
         binding.statEnabledValue.text = data.capabilities.count { it.enabled }.toString()
-        binding.statBalanceValue.text = data.wallet.balanceFen.toString()
+        binding.statBalanceValue.text = data.wallet.remainingMsgs.toString()
     }
 
     private fun buildFilterChips(data: BootstrapPayload) {

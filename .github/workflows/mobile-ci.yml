@@ -253,6 +253,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 热更 feed 签名自检（新增通路，理由：发布链路 mobile-release.yml 依赖 publish.mjs 的
+  # Ed25519 实现；本地验过的 OpenSSL/Node 运行时未必等于 CI 运行时，故用 RFC 8032 向量
+  # 在 PR 阶段就证明签名/验签一致，免私钥、零外部输入，失败即红）。
+  feed-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Ed25519 self-test vectors (no private key)
+        run: node mobile/hotupdate/publish.mjs --self-test
+
   # 纯原生客户端（mobile/native/android）：不依赖 H5/DCloud 离线打包授权，因此纳入同一 workflow，
   # 每个 PR 都跑逻辑层单测 + debug APK（铁律 3：单测/构建全绿才算绿，产物可下载追责）。
   # 说明：本 job 是新增通路，不改既有 H5/APK 规则；CI 文件顶部「改动需显式说明理由」在此备注。

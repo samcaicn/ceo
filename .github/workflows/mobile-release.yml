@@ -1,0 +1,233 @@
+# CEOBuddy 移动端发布流水线（Android 热更 feed + H5 生产）。
+#
+# 为什么单独一个文件：mobile-ci.yml 是 PR 闸门（只构建、只上传 artifact，绝不触碰线上）；
+# 本文件是**发布**通道，只在手动 dispatch 下跑，且必须显式校验版本一致性与全部密钥前置项，
+# 缺任何一项都大声失败（不静默变绿、不静默跳过部署）。
+#
+# 触发后做四件事，顺序即依赖：
+#   build    —— H5 产物 + 热更素材树（version.json + sha256）
+#   native   —— 原生 debug/universal APK
+#   release  —— 组装 dist/update-site（ceobuddy/** + android/**，Pages 是整站替换）
+#               → publish.mjs 写 manifest 并签名 → --check 免私钥复验 → wrangler 部署
+#
+# 密钥（均为仓库 secrets，不在仓库里）：
+#   CEOBUDDY_ANDROID_FEED_SIGN_KEY   Ed25519 种子 hex32（与端上硬编码公钥同一对）
+#   CLOUDFLARE_API_TOKEN            部署 ceobuddy-updates / ceobuddy-mobile 两个 Pages 项目
+#
+# 输入（手动触发时填）：
+#   h5_version / android_version 必填，且必须与 package.json / build.gradle.kts 一致（机器校验）
+#   changelog 同时写进 H5 version.json 与 Android manifest
+#   min_version 低于该版本的装机跳过此包；force 预留强升位
+#   deploy_feed / deploy_h5 可分别关掉，用于只发一端或只组装不部署（先跑闸门看结果）
+
+name: Mobile Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      h5_version:
+        description: "H5 版本（须等于 mobile/app/package.json）"
+        required: true
+      android_version:
+        description: "Android 版本（须等于 build.gradle.kts versionName）"
+        required: true
+      changelog:
+        description: "更新说明（两段清单共用）"
+        required: false
+        default: ""
+      min_version:
+        description: "Android 最低可升版本（低于它的装机不提示）"
+        required: false
+        default: ""
+      force:
+        description: "强制升级位（当前客户端未消费）"
+        required: false
+        type: boolean
+        default: false
+      deploy_feed:
+        description: "部署 Android 热更源（ceobuddy-updates）"
+        required: false
+        type: boolean
+        default: true
+      deploy_h5:
+        description: "部署 H5 生产（ceobuddy-mobile）"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-release-${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  UPDATES_PROJECT: ceobuddy-updates
+  MOBILE_PROJECT: ceobuddy-mobile
+  FEED_BASE_URL: https://ceobuddy-updates.pages.dev/android
+  # wrangler 主版本固定 v3；CI 里用 npx 现取，仓库不引入额外依赖。
+  WRANGLER_SPEC: "wrangler@3"
+
+jobs:
+  build:
+    name: H5 bundle + hot-update materials
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install dependencies
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Build H5
+        run: pnpm build:h5
+      # --out 必须以 ceobuddy/<version> 结尾：清单里的绝对 URL 要落在镜像树的同一前缀上，
+      # 否则 <feed>/<v>/version.json 会 404（同 mobile/app/README.md 发布流程的坑）。
+      - name: Build hot-update materials
+        env:
+          # 自由文本一律走环境变量，避免引号/换行把 shell 脚本打碎（版本串另做格式约束）。
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          pnpm release:materials \
+            --dir dist/build/h5 \
+            --version "${{ inputs.h5_version }}" \
+            --base-url "https://ceobuddy-updates.pages.dev/ceobuddy/${{ inputs.h5_version }}" \
+            --out "dist/update-feed/ceobuddy/${{ inputs.h5_version }}" \
+            --exclude functions --exclude wrangler.toml \
+            --changelog "$CHANGELOG"
+      - name: Upload H5 production bundle (with Pages functions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: h5-bundle
+          # 含 functions/ 与 wrangler.toml：生产部署必须在 dist/build/h5 内执行，
+          # wrangler 只从 cwd 解析 ./functions（见 mobile/app/README.md）。
+          path: mobile/app/dist/build/h5
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload hot-update materials
+        uses: actions/upload-artifact@v4
+        with:
+          name: h5-materials
+          path: mobile/app/dist/update-feed
+          if-no-files-found: error
+          retention-days: 7
+
+  native:
+    name: Native APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/native/android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK (platform 35, build-tools 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+      # 单 APK（工程未配 splits/abiFilters），对应 feed 的 universal 兜底位。
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-apk
+          path: mobile/native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish feed + deploy
+    needs: [build, native]
+    runs-on: ubuntu-latest
+    # 不绑定 GitHub environment：仓库未预置环境时引用它会直接让工作流跑不起来；
+    # 需要发布审批时在仓库设置加 environment: mobile-production 即可，本文件无需再改。
+    env:
+      SIGN_KEY: ${{ secrets.CEOBUDDY_ANDROID_FEED_SIGN_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # 自由文本走环境变量，避免引号/换行打碎 shell 脚本（同 build job）。
+      CHANGELOG: ${{ inputs.changelog }}
+      MIN_VERSION: ${{ inputs.min_version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      # 铁律：缺前置项一律大声失败，禁止静默变绿/静默跳过。
+      - name: Assert prerequisites
+        run: |
+          set -euo pipefail
+          test -n "$SIGN_KEY" || { echo "::error::secret CEOBUDDY_ANDROID_FEED_SIGN_KEY missing"; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::secret CLOUDFLARE_API_TOKEN missing"; exit 1; }
+          test -f artifacts/native-apk/app-debug.apk || { echo "::error::native APK artifact missing"; exit 1; }
+          test -f artifacts/h5-materials/ceobuddy/${{ inputs.h5_version }}/version.json \
+            || { echo "::error::H5 materials for ${{ inputs.h5_version }} missing"; exit 1; }
+      # 版本一致性：输入必须等于代码里的唯一事实源，防止「发的版本和构建的版本不是同一个」。
+      - name: Verify versions match the repository
+        run: |
+          set -euo pipefail
+          H5="$(node -p "require('./mobile/app/package.json').version")"
+          NATIVE="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' mobile/native/android/app/build.gradle.kts)"
+          echo "package.json=$H5  build.gradle.kts=$NATIVE"
+          test "$H5" = "${{ inputs.h5_version }}" \
+            || { echo "::error::h5_version ${{ inputs.h5_version }} != package.json $H5"; exit 1; }
+          test "$NATIVE" = "${{ inputs.android_version }}" \
+            || { echo "::error::android_version ${{ inputs.android_version }} != build.gradle.kts $NATIVE"; exit 1; }
+      - name: Stage the whole site directory
+        run: |
+          set -euo pipefail
+          rm -rf dist/update-site
+          mkdir -p dist/update-site
+          # Pages 是整站替换：android 与 ceobuddy 两棵树必须同时存在（README §1 警告）。
+          cp -r artifacts/h5-materials/ceobuddy dist/update-site/
+      - name: Publish the Android feed entry (signed)
+        env:
+          CEOBUDDY_ANDROID_FEED_SIGN_KEY: ${{ secrets.CEOBUDDY_ANDROID_FEED_SIGN_KEY }}
+        run: |
+          set -euo pipefail
+          ARGS=(--app ceobuddy-v1 --version "${{ inputs.android_version }}" \
+                --apk "universal=artifacts/native-apk/app-debug.apk" \
+                --base-url "$FEED_BASE_URL" --out dist/update-site")
+          if [ -n "$MIN_VERSION" ]; then ARGS+=(--min-version "$MIN_VERSION"); fi
+          if [ -n "$CHANGELOG" ]; then ARGS+=(--changelog "$CHANGELOG"); fi
+          if [ "${{ inputs.force }}" = "true" ]; then ARGS+=(--force); fi
+          node mobile/hotupdate/publish.mjs "${ARGS[@]}"
+      # 发布物自证墙：重算 sha256 + 用内置公钥验签，不需要私钥，因此可无人值守拦住坏包。
+      - name: Feed self-check (signature + sha256 + size)
+        run: node mobile/hotupdate/publish.mjs --check --out dist/update-site
+      - name: Deploy the update site (whole-directory replace)
+        if: inputs.deploy_feed
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes "$WRANGLER_SPEC" pages deploy dist/update-site \
+            --project-name "$UPDATES_PROJECT" --branch main
+      - name: Deploy H5 production
+        if: inputs.deploy_h5
+        shell: bash
+        working-directory: artifacts/h5-bundle
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes "$WRANGLER_SPEC" pages deploy . \
+            --project-name "$MOBILE_PROJECT" --branch main

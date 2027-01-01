@@ -85,7 +85,7 @@
       "requiredRole": "owner"
     }
   ],
-  "wallet": { "balanceFen": 8800, "todayRemainingFen": 1200 }
+  "wallet": { "remaining_msgs": 1200, "limit_msgs": 20000, "used_msgs": 18800 }
 }
 ```
 
@@ -113,7 +113,7 @@
 - **方法/路径**：`POST /binding_codes`
 - **鉴权**：必需
 - **响应 200**：`{ "code": "12345678" }`（8 位纯数字）
-- **约定**：TTL 10 分钟（复用现行 binding_codes）；同一账号可重复生成。
+- **约定**：TTL **7 天**（2027-01-01 改版后产品口径，渠道分享场景；此前文档写的 10 分钟作废）；同一账号可重复生成。
 - **备注**：端上一键复制，只做系统剪贴板，不含链接（消息零 URL 铁律同样约束 App 文案）。
 
 ### R5 · 输入邀请码加入组织
@@ -122,6 +122,13 @@
 - **请求体**：`{ "code": "12345678" }`
 - **响应 200**：`{ "organizations": [{ "id": "org-x", "name": "受邀组织", "status": "pending" }] }`
 - **约定**：语义与设计文档 §5.2 一致——先自动加入、后审批；`status` 回传申请态。候选组织结构与审批流返回形态待确认（§7-Q2）。
+
+### R5B · 切换当前组织
+
+- **方法/路径**：`POST /organizations/switch`
+- **请求体**：`{ "tenant_id": "org-x" }`
+- **响应 200**：`{ "current_org_id": "org-x", "organizations": [{ "id": "org-a", "name": "醇香酒业", "role": "owner", "status": "active" }] }`
+- **约定**：服务端写 `members.current_tenant_id`；端上不留第二份归属（旧版本地 ORG_KEY 已废弃）。H5 与原生同口径。
 
 ### R6 · 开通 / 关闭能力
 
@@ -205,4 +212,4 @@ pnpm smoke:saas https://ceobuddy-mobile.pages.dev/mobile/api  # 后端交付验�
 
 ---
 
-*文档版本 v1.2 · 2027-01-01 · 新增 R9 崩溃堆栈上报（诊断，best-effort）；配套代码：`mobile/app/src/api/client.ts`、`src/device/identity.ts`；R0-R8 见 v1.1*
+*文档版本 v1.3 · 2027-01-01 · R1 钱包字段改条数口径（remaining_msgs/limit_msgs/used_msgs）、R4 TTL 改 7 天、新增 R5B 切换组织；配套整理页《移动版v1与H5改版需求整理_v1.md》*

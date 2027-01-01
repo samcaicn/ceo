@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
@@ -14,115 +13,108 @@
         android:paddingTop="20dp"
         android:paddingBottom="24dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/mine_title"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/identity_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/guest"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-
-        <!-- 账号与身份 -->
+        <!-- 身份卡：头像 + 组织状态 + 今日额度 + 充值 -->
         <com.google.android.material.card.MaterialCardView style="@style/MineCard">
             <LinearLayout style="@style/MineCardContent">
-                <TextView style="@style/SectionTitle" android:text="@string/mine_section_account" />
 
-                <TextView style="@style/FieldLabel" android:text="@string/org_switch" />
-                <Spinner
-                    android:id="@+id/org_spinner"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:background="@drawable/bg_input" />
-
-                <TextView style="@style/BodyText" android:text="@string/bind_hint" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/bind_entry_button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/bind_entry" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 组织与加入 -->
-        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
-            <LinearLayout style="@style/MineCardContent">
-                <TextView style="@style/SectionTitle" android:text="@string/mine_join_code" />
-
-                <TextView style="@style/FieldLabel" android:text="@string/mine_share_code" />
                 <LinearLayout
+                    android:id="@+id/account_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/share_code_value"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textColor="@color/cyan"
+                        android:id="@+id/avatar_text"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
+                        android:background="@drawable/bg_avatar"
+                        android:gravity="center"
+                        android:text="@string/guest"
+                        android:textColor="@color/text_primary"
                         android:textSize="20sp"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/share_generate"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/mine_share_generate" />
-
-                    <ImageButton
-                        android:id="@+id/share_copy"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:layout_marginStart="6dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/mine_share_copy"
-                        android:src="@drawable/ic_copy" />
-                </LinearLayout>
-
-                <TextView style="@style/FieldLabel" android:text="@string/mine_join_code" />
-                <TextView style="@style/BodyText" android:text="@string/mine_join_hint" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <EditText
-                        android:id="@+id/join_code_input"
-                        style="@style/InputField"
+                    <LinearLayout
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:hint="@string/mine_join_hint"
-                        android:inputType="number"
-                        android:maxLength="8"
-                        android:maxLines="1" />
+                        android:orientation="vertical">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/join_button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/mine_join_action" />
+                        <TextView
+                            android:id="@+id/identity_name"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/guest"
+                            android:textColor="@color/text_primary"
+                            android:textSize="17sp" />
+
+                        <TextView
+                            android:id="@+id/identity_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="@string/mine_bind_hint"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@string/mine_account_dialog_title"
+                        android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- 钱包 -->
-        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
-            <LinearLayout style="@style/MineCardContent">
-                <TextView style="@style/SectionTitle" android:text="@string/mine_section_wallet" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@color/divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout style="@style/StatCell">
+                        <TextView
+                            android:id="@+id/wallet_balance"
+                            style="@style/StatValue" />
+                        <TextView
+                            style="@style/StatLabel"
+                            android:text="@string/mine_wallet_balance" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/StatCell"
+                        android:layout_marginStart="8dp">
+                        <TextView
+                            android:id="@+id/wallet_today"
+                            style="@style/StatValue" />
+                        <TextView
+                            style="@style/StatLabel"
+                            android:text="@string/mine_wallet_today" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/StatCell"
+                        android:layout_marginStart="8dp">
+                        <TextView
+                            android:id="@+id/wallet_used"
+                            style="@style/StatValue" />
+                        <TextView
+                            style="@style/StatLabel"
+                            android:text="@string/mine_wallet_used" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="@string/mine_recharge" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -130,27 +122,27 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/wallet_balance"
-                        style="@style/WalletValue"
-                        android:layout_width="0dp"
-                        android:layout_weight="1" />
-                    <TextView
-                        android:id="@+id/wallet_today"
-                        style="@style/WalletValue"
-                        android:layout_width="0dp"
-                        android:layout_weight="1" />
-                </LinearLayout>
+                        android:id="@+id/tier_30"
+                        style="@style/TierChip"
+                        android:text="¥30" />
 
-                <EditText
-                    android:id="@+id/amount_input"
-                    style="@style/InputField"
-                    android:hint="@string/mine_recharge"
-                    android:inputType="number"
-                    android:maxLines="1" />
+                    <TextView
+                        android:id="@+id/tier_100"
+                        style="@style/TierChip"
+                        android:layout_marginStart="8dp"
+                        android:text="¥100" />
+
+                    <TextView
+                        android:id="@+id/tier_300"
+                        style="@style/TierChip"
+                        android:layout_marginStart="8dp"
+                        android:text="¥300" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
@@ -197,39 +189,202 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 本机内容 -->
+        <!-- 快捷功能宫格 -->
         <com.google.android.material.card.MaterialCardView style="@style/MineCard">
             <LinearLayout style="@style/MineCardContent">
-                <TextView style="@style/SectionTitle" android:text="@string/mine_section_local" />
-                <TextView
-                    android:id="@+id/favorites_value"
-                    style="@style/BodyText" />
-                <TextView
-                    android:id="@+id/recent_value"
-                    style="@style/BodyText" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/clear_local_button"
-                    style="@style/Widget.Material3.Button.TextButton"
+                <TextView style="@style/SectionTitle" android:text="@string/mine_quick_section" />
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/mine_clear_local" />
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/quick_favorites"
+                        style="@style/GridCell">
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_star" />
+                        <TextView style="@style/GridLabel" android:text="@string/mine_quick_favorites" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/quick_recent"
+                        style="@style/GridCell"
+                        android:layout_marginStart="8dp">
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_clock" />
+                        <TextView style="@style/GridLabel" android:text="@string/mine_quick_recent" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/quick_update"
+                        style="@style/GridCell"
+                        android:layout_marginStart="8dp">
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_download" />
+                        <TextView style="@style/GridLabel" android:text="@string/mine_quick_update" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/quick_refresh"
+                        style="@style/GridCell"
+                        android:layout_marginStart="8dp">
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_refresh" />
+                        <TextView style="@style/GridLabel" android:text="@string/mine_quick_refresh" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 手动检查更新（冷启动自动检查之外保留的手动入口） -->
-        <TextView
-            android:id="@+id/update_status"
-            style="@style/BodyText"
-            android:layout_marginHorizontal="4dp"
-            android:text="@string/mine_version" />
+        <!-- 组织与邀请 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_org_section" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/update_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/mine_check_update" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView style="@style/RowLabel" android:text="@string/mine_share_code" />
+
+                    <TextView
+                        android:id="@+id/share_code_value"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:text="@string/mine_share_empty"
+                        android:textColor="@color/cyan"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <ImageButton
+                        android:id="@+id/share_generate"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/mine_share_generate"
+                        android:src="@drawable/ic_refresh" />
+
+                    <ImageButton
+                        android:id="@+id/share_copy"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/mine_share_copy"
+                        android:src="@drawable/ic_copy" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="6dp"
+                    android:background="@color/divider" />
+
+                <TextView style="@style/RowLabel" android:text="@string/mine_join_code" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/join_code_input"
+                        style="@style/InputField"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:hint="@string/mine_join_hint"
+                        android:inputType="number"
+                        android:maxLength="8"
+                        android:maxLines="1" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/join_button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/mine_join_action" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 设置列表 -->
+        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
+            <LinearLayout style="@style/MineCardContent">
+                <TextView style="@style/SectionTitle" android:text="@string/mine_settings_section" />
+
+                <LinearLayout
+                    android:id="@+id/local_row"
+                    style="@style/ListRow">
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:src="@drawable/ic_star" />
+                    <TextView style="@style/RowLabel" android:text="@string/mine_local_row" />
+                    <TextView
+                        android:id="@+id/local_value"
+                        style="@style/RowValue" />
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:layout_marginEnd="0dp"
+                        android:src="@drawable/ic_chevron_right" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/divider" />
+
+                <LinearLayout
+                    android:id="@+id/update_row"
+                    style="@style/ListRow">
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:src="@drawable/ic_download" />
+                    <TextView style="@style/RowLabel" android:text="@string/mine_update_row" />
+                    <TextView
+                        android:id="@+id/update_status"
+                        style="@style/RowValue"
+                        android:text="@string/update_state_current" />
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:layout_marginEnd="0dp"
+                        android:src="@drawable/ic_chevron_right" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/divider" />
+
+                <LinearLayout
+                    android:id="@+id/logout_row"
+                    style="@style/ListRow"
+                    android:visibility="gone">
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:src="@drawable/ic_logout" />
+                    <TextView
+                        style="@style/RowLabel"
+                        android:text="@string/mine_logout"
+                        android:textColor="@color/red" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
 </androidx.core.widget.NestedScrollView>

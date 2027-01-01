@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -25,7 +24,8 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
 /**
- * 我的：身份绑定、组织与分享码、钱包充值（原生 SDK 未接入时如实展示订单信息）、本机内容与环境。
+ * 我的：身份与今日额度、快捷功能宫格、组织与邀请、设置列表。
+ * 交互按常见 App 的「我的」页组织：顶部身份卡（含额度与充值）、宫格入口、分组列表行。
  */
 class MineFragment : Fragment() {
 
@@ -37,6 +37,9 @@ class MineFragment : Fragment() {
     private var payload: BootstrapPayload? = null
     private var channel: String = CHANNEL_WXPAY
     private var orderNo: String = ""
+
+    /** 当前选中的充值档位（分）。默认 ¥30，与 H5 同口径。 */
+    private var amountFen: Int = TIER_30
     /** 手动检查更新的待办：等用户授予「安装未知应用」后自动续装。 */
     private var pendingApp: FeedApp? = null
     private var pendingArtifact: FeedArtifact? = null
@@ -51,23 +54,30 @@ class MineFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.bindEntryButton.setOnClickListener { BindActivity.start(requireContext()) }
+        binding.accountRow.setOnClickListener { onAccountClicked() }
+        binding.quickFavorites.setOnClickListener { showFavorites() }
+        binding.quickRecent.setOnClickListener { showRecent() }
+        binding.quickUpdate.setOnClickListener { checkUpdate() }
+        binding.quickRefresh.setOnClickListener { refreshData() }
+        binding.localRow.setOnClickListener { showLocalContent() }
+        binding.updateRow.setOnClickListener { checkUpdate() }
+        binding.logoutRow.setOnClickListener { confirmLogout() }
+
         binding.shareGenerate.setOnClickListener { generateShareCode() }
         binding.shareCopy.setOnClickListener { copyText(binding.shareCodeValue.text.toString()) }
         binding.joinButton.setOnClickListener { joinOrganization() }
+        binding.tier30.setOnClickListener { selectTier(TIER_30) }
+        binding.tier100.setOnClickListener { selectTier(TIER_100) }
+        binding.tier300.setOnClickListener { selectTier(TIER_300) }
         binding.channelWxpay.setOnClickListener { selectChannel(CHANNEL_WXPAY) }
         binding.channelAlipay.setOnClickListener { selectChannel(CHANNEL_ALIPAY) }
         binding.rechargeButton.setOnClickListener { recharge() }
         binding.orderStatusButton.setOnClickListener { queryOrder() }
-        binding.clearLocalButton.setOnClickListener {
-            repo.clearLocalContent()
-            renderLocalContent()
-        }
-        // 只展示本机版本号；热更 feed 地址属于内部信息，不上界面。
+
         binding.updateStatus.text =
             getString(R.string.mine_version) + " " + FeedUpdater.installedVersion(requireContext())
-        binding.updateButton.setOnClickListener { checkUpdate() }
 
+        selectTier(amountFen)
         selectChannel(CHANNEL_WXPAY)
         load()
     }
@@ -85,47 +95,126 @@ class MineFragment : Fragment() {
         if (payload != null) load()
     }
 
+    // ---- 数据渲染 ----
+
     private fun load() {
         viewLifecycleOwner.lifecycleScope.launch {
             val data = runCatching { repo.bootstrap().payload }.getOrNull() ?: return@launch
             payload = data
-            binding.identityStatus.text = if (repo.isLoggedIn) {
-                getString(R.string.mine_bind_phone) + "：已绑定"
-            } else {
-                getString(R.string.guest)
+            val loggedIn = repo.isLoggedIn
+            binding.avatarText.text = if (loggedIn) "我" else "游"
+            binding.identityName.text =
+                if (loggedIn) getString(R.string.mine_bind_phone) + "：已绑定" else getString(R.string.guest)
+            val org = data.organizations.firstOrNull { it.id == data.currentOrgId }
+            binding.identityStatus.text = when {
+                !loggedIn -> getString(R.string.mine_account_guest_hint)
+                org != null -> "${org.name} · ${org.role}"
+                else -> getString(R.string.mine_no_org)
             }
-            // 额度口径：今日剩余可发送条数（billing quotas.free_msgs），不是金额。
-            binding.walletBalance.text =
-                getString(R.string.mine_wallet_balance) + "\n" + data.wallet.remainingMsgs
-            binding.walletToday.text =
-                getString(R.string.mine_wallet_today) + "\n" + data.wallet.limitMsgs
+            binding.logoutRow.isVisible = loggedIn
 
-            val names = data.organizations.map { it.name }
-            binding.orgSpinner.adapter = ArrayAdapter(
-                requireContext(),
-                android.R.layout.simple_spinner_dropdown_item,
-                names.ifEmpty { listOf(getString(R.string.guest)) },
-            )
+            // 额度口径：今日剩余 / 上限 / 已用，唯一事实源 billing quotas.free_msgs。
+            binding.walletBalance.text = data.wallet.remainingMsgs.toString()
+            binding.walletToday.text = data.wallet.limitMsgs.toString()
+            binding.walletUsed.text = data.wallet.usedMsgs.toString()
+
             renderLocalContent()
         }
     }
 
     private fun renderLocalContent() {
         val data = payload
-        val favNames = repo.favorites().mapNotNull { id ->
+        val favCount = repo.favorites().size
+        val recentCount = repo.recent().size
+        binding.localValue.text = "收藏 $favCount · 最近 $recentCount"
+    }
+
+    // ---- 身份 ----
+
+    private fun onAccountClicked() {
+        if (!repo.isLoggedIn) {
+            BindActivity.start(requireContext())
+            return
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.mine_account_dialog_title)
+            .setPositiveButton(R.string.mine_logout) { _, _ -> logout() }
+            .setNegativeButton(R.string.mine_cancel, null)
+            .show()
+    }
+
+    private fun confirmLogout() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.mine_logout)
+            .setMessage(R.string.mine_logout_confirm)
+            .setNegativeButton(R.string.mine_cancel, null)
+            .setPositiveButton(R.string.mine_dialog_confirm) { _, _ -> logout() }
+            .show()
+    }
+
+    private fun logout() {
+        repo.logout()
+        showMessage(getString(R.string.mine_logout))
+        requireActivity().recreate()
+    }
+
+    // ---- 快捷入口 ----
+
+    private fun showFavorites() {
+        val data = payload
+        val names = repo.favorites().mapNotNull { id ->
             data?.capabilities?.firstOrNull { it.id == id }?.name ?: id
         }
-        binding.favoritesValue.text = getString(R.string.mine_favorites) + "：" +
-            if (favNames.isEmpty()) "—" else favNames.joinToString("、")
-        val recent = repo.recent().joinToString("、") { it.name }
-        binding.recentValue.text = getString(R.string.mine_recent) + "：" +
-            if (recent.isBlank()) "—" else recent
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.mine_quick_favorites)
+            .setMessage(names.joinToString("、").ifBlank { getString(R.string.mine_favorites_empty) })
+            .setPositiveButton(R.string.mine_dialog_close, null)
+            .show()
     }
+
+    private fun showRecent() {
+        val names = repo.recent().map { it.name }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.mine_quick_recent)
+            .setMessage(names.joinToString("、").ifBlank { getString(R.string.mine_recent_empty) })
+            .setPositiveButton(R.string.mine_dialog_close, null)
+            .show()
+    }
+
+    private fun showLocalContent() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.mine_local_dialog_title)
+            .setMessage(R.string.mine_local_clear_confirm)
+            .setNegativeButton(R.string.mine_dialog_close, null)
+            .setPositiveButton(R.string.mine_clear_local) { _, _ ->
+                repo.clearLocalContent()
+                renderLocalContent()
+            }
+            .show()
+    }
+
+    private fun refreshData() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ok = runCatching { repo.bootstrap() }.isSuccess
+            if (_binding == null) return@launch
+            if (ok) {
+                load()
+                showMessage(getString(R.string.mine_refreshed))
+            } else {
+                showMessage(getString(R.string.update_failed, "bootstrap"))
+            }
+        }
+    }
+
+    // ---- 组织与邀请 ----
 
     private fun generateShareCode() {
         viewLifecycleOwner.lifecycleScope.launch {
             when (val r = repo.generateShareCode()) {
-                is MobileRepository.Outcome.Ok -> binding.shareCodeValue.text = r.value
+                is MobileRepository.Outcome.Ok -> {
+                    binding.shareCodeValue.text = r.value
+                    copyText(r.value)
+                }
                 is MobileRepository.Outcome.Err -> showMessage(r.message)
             }
         }
@@ -134,18 +223,34 @@ class MineFragment : Fragment() {
     private fun joinOrganization() {
         val code = binding.joinCodeInput.text.toString().trim()
         if (code.length != 8) {
-            showMessage("请输入 8 位邀请码")
+            showMessage(getString(R.string.mine_join_hint))
             return
         }
         viewLifecycleOwner.lifecycleScope.launch {
             when (val r = repo.joinOrganization(code)) {
                 is MobileRepository.Outcome.Ok -> {
-                    showMessage("已提交加入申请")
+                    binding.joinCodeInput.setText("")
+                    showMessage(getString(R.string.mine_join_ok))
                     load()
                 }
                 is MobileRepository.Outcome.Err -> showMessage(r.message)
             }
         }
+    }
+
+    // ---- 钱包 ----
+
+    private fun selectTier(fen: Int) {
+        amountFen = fen
+        binding.tier30.setBackgroundResource(
+            if (fen == TIER_30) R.drawable.bg_chip_selected else R.drawable.bg_chip,
+        )
+        binding.tier100.setBackgroundResource(
+            if (fen == TIER_100) R.drawable.bg_chip_selected else R.drawable.bg_chip,
+        )
+        binding.tier300.setBackgroundResource(
+            if (fen == TIER_300) R.drawable.bg_chip_selected else R.drawable.bg_chip,
+        )
     }
 
     private fun selectChannel(value: String) {
@@ -155,13 +260,8 @@ class MineFragment : Fragment() {
     }
 
     private fun recharge() {
-        val amount = binding.amountInput.text.toString().trim().toIntOrNull()
-        if (amount == null || amount <= 0) {
-            showMessage("请输入充值金额（分）")
-            return
-        }
         viewLifecycleOwner.lifecycleScope.launch {
-            when (val r = repo.recharge(amount, channel)) {
+            when (val r = repo.recharge(amountFen, channel)) {
                 is MobileRepository.Outcome.Ok -> {
                     orderNo = r.value.orderNo
                     binding.orderInfo.isVisible = true
@@ -187,11 +287,13 @@ class MineFragment : Fragment() {
         }
     }
 
+    // ---- 其它 ----
+
     private fun copyText(text: String) {
         if (text.isBlank()) return
         val manager = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText("CEOBuddy", text))
-        showMessage("已复制")
+        showMessage(getString(R.string.mine_share_copy))
     }
 
     private fun showMessage(message: String) {
@@ -202,13 +304,13 @@ class MineFragment : Fragment() {
 
     /** 手动「检查更新」：有则弹确认框，无则一句话说明，任何失败都不打扰第二次尝试。 */
     private fun checkUpdate() {
-        binding.updateButton.isEnabled = false
+        binding.updateRow.isEnabled = false
         binding.updateStatus.text = getString(R.string.update_state_checking)
         viewLifecycleOwner.lifecycleScope.launch {
             val current = FeedUpdater.installedVersion(requireContext())
             val result = updater.check(current)
             if (_binding == null) return@launch
-            binding.updateButton.isEnabled = true
+            binding.updateRow.isEnabled = true
             val app = result.app
             val artifact = result.artifact
             if (result.available && app != null && artifact != null) {
@@ -286,5 +388,9 @@ class MineFragment : Fragment() {
     companion object {
         private const val CHANNEL_WXPAY = "wxpay"
         private const val CHANNEL_ALIPAY = "alipay"
+
+        private const val TIER_30 = 3000
+        private const val TIER_100 = 10000
+        private const val TIER_300 = 30000
     }
 }

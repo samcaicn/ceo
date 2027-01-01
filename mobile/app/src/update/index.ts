@@ -57,18 +57,22 @@ function persist(state: UpdateState): void {
 }
 
 /** Returns null when checks are disabled (no feed and no env override). */
-export function runUpdateCheck(currentVersion: string): Promise<UpdateOutcome | null> {
-  const url = manifestUrl(currentVersion);
-  if (!url) return Promise.resolve(null);
+export function runUpdateCheck(runningVersion: string): Promise<UpdateOutcome | null> {
   const stored = loadUpdateState();
+  // 热更一旦落地，运行版本可能仍是旧 bundle 的 __APP_VERSION__（资源热更不换 JS 壳里的
+  // 版本号）。若继续按旧版本去比，每次启动/每次点「检查更新」都会把同一份更新再下一遍、
+  // 再提示一次「重启后生效」。以本地 applied 版本为准：清单地址与比较基准都用它。
+  const effectiveVersion = stored.applied?.version ?? runningVersion;
+  const url = manifestUrl(effectiveVersion);
+  if (!url) return Promise.resolve(null);
   // First successful update must still leave a rollback point. Seed the running app
   // version as the baseline payload when storage has never recorded an applied state.
   const state: UpdateState = stored.applied
     ? stored
-    : { ...stored, applied: { version: currentVersion, assets: {} } };
+    : { ...stored, applied: { version: runningVersion, assets: {} } };
   return checkForUpdate({
     manifestUrl: url,
-    currentVersion,
+    currentVersion: effectiveVersion,
     state,
     saveState: persist,
   });

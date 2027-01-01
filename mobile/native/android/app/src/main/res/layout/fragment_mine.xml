@@ -216,25 +216,20 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 版本与环境 -->
-        <com.google.android.material.card.MaterialCardView style="@style/MineCard">
-            <LinearLayout style="@style/MineCardContent">
-                <TextView style="@style/SectionTitle" android:text="@string/mine_section_env" />
-                <TextView
-                    android:id="@+id/version_value"
-                    style="@style/BodyText" />
-                <TextView
-                    android:id="@+id/api_env_value"
-                    style="@style/BodyText" />
-                <TextView
-                    android:id="@+id/device_value"
-                    style="@style/BodyText" />
-                <TextView
-                    android:id="@+id/update_status"
-                    style="@style/BodyText"
-                    android:text="@string/update_state_current" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        <!-- 手动检查更新（冷启动自动检查之外保留的手动入口） -->
+        <TextView
+            android:id="@+id/update_status"
+            style="@style/BodyText"
+            android:layout_marginHorizontal="4dp"
+            android:text="@string/mine_update_source" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/update_button"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/mine_check_update" />
     </LinearLayout>
 
 </androidx.core.widget.NestedScrollView>

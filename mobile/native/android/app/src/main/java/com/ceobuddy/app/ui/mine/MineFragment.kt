@@ -8,7 +8,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -18,8 +17,6 @@ import com.ceobuddy.app.R
 import com.ceobuddy.app.data.BootstrapPayload
 import com.ceobuddy.app.data.MobileRepository
 import com.ceobuddy.app.databinding.FragmentMineBinding
-import com.ceobuddy.app.update.FeedArtifact
-import com.ceobuddy.app.update.FeedApp
 import com.ceobuddy.app.update.FeedUpdater
 import com.ceobuddy.app.ui.bind.BindActivity
 import com.google.android.material.snackbar.Snackbar
@@ -34,13 +31,9 @@ class MineFragment : Fragment() {
     private val binding get() = requireNotNull(_binding)
 
     private val repo by lazy { App.get().repository }
-    private val updater by lazy { FeedUpdater.get(requireContext()) }
     private var payload: BootstrapPayload? = null
     private var channel: String = CHANNEL_WXPAY
     private var orderNo: String = ""
-    /** 手动检查更新的待办：等用户授予「安装未知应用」后自动续装。 */
-    private var pendingApp: FeedApp? = null
-    private var pendingArtifact: FeedArtifact? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -70,7 +63,6 @@ class MineFragment : Fragment() {
         }
         binding.updateStatus.text =
             getString(R.string.mine_update_source) + "：" + FeedUpdater.DEFAULT_BASE_URL
-        binding.updateButton.setOnClickListener { checkUpdate() }
 
         selectChannel(CHANNEL_WXPAY)
         load()
@@ -78,14 +70,6 @@ class MineFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        val app = pendingApp
-        val artifact = pendingArtifact
-        if (app != null && artifact != null && updater.canInstallPackages()) {
-            pendingApp = null
-            pendingArtifact = null
-            downloadAndInstall(app, artifact)
-            return
-        }
         if (payload != null) load()
     }
 
@@ -199,86 +183,6 @@ class MineFragment : Fragment() {
 
     private fun showMessage(message: String) {
         Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
-    }
-
-    // ---- 统一热更 feed（契约见 mobile/hotupdate/README.md）----
-
-    /** 手动「检查更新」：有则弹确认框，无则一句话说明，任何失败都不打扰第二次尝试。 */
-    private fun checkUpdate() {
-        binding.updateButton.isEnabled = false
-        binding.updateStatus.text = getString(R.string.update_state_checking)
-        viewLifecycleOwner.lifecycleScope.launch {
-            val current = FeedUpdater.installedVersion(requireContext())
-            val result = updater.check(current)
-            if (_binding == null) return@launch
-            binding.updateButton.isEnabled = true
-            val app = result.app
-            val artifact = result.artifact
-            if (result.available && app != null && artifact != null) {
-                confirmInstall(current, app, artifact)
-            } else {
-                binding.updateStatus.text = getString(R.string.update_state_current)
-                showMessage(describe(result.reason))
-            }
-        }
-    }
-
-    private fun describe(reason: String?): String = when (reason) {
-        "up-to-date", "no-entry" -> getString(R.string.update_state_current)
-        else -> "暂无可用更新"
-    }
-
-    private fun confirmInstall(current: String, app: FeedApp, artifact: FeedArtifact) {
-        val body = getString(
-            R.string.update_found_body,
-            current,
-            app.version,
-            app.changelog.ifBlank { "—" },
-        )
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.update_found_title)
-            .setMessage(body)
-            .setNegativeButton(R.string.update_action_later, null)
-            .setPositiveButton(R.string.update_action_download) { _, _ -> downloadAndInstall(app, artifact) }
-            .show()
-    }
-
-    private fun downloadAndInstall(app: FeedApp, artifact: FeedArtifact) {
-        binding.updateStatus.text = getString(R.string.update_state_downloading)
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                // 先要权限，避免白下载；授权页回来后由 onResume 自动续上。
-                if (!updater.canInstallPackages()) {
-                    if (_binding == null) return@launch
-                    pendingApp = app
-                    pendingArtifact = artifact
-                    binding.updateStatus.text = getString(R.string.update_need_install_permission)
-                    AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.update_permission_title)
-                        .setMessage(R.string.update_permission_message)
-                        .setNegativeButton(R.string.update_action_later, null)
-                        .setPositiveButton(R.string.update_action_grant) { _, _ ->
-                            updater.requestInstallPermission(requireActivity())
-                        }
-                        .show()
-                    return@launch
-                }
-                val apk = updater.download(artifact)
-                if (_binding == null) return@launch
-                val started = updater.install(apk)
-                binding.updateStatus.text = if (started) {
-                    // 安装器已拉起；标记目标版本，避免本次开机前反复提示。
-                    updater.installedVersionTag = app.version
-                    getString(R.string.update_state_current)
-                } else {
-                    getString(R.string.update_failed, "无法拉起安装器")
-                }
-            } catch (t: Throwable) {
-                if (_binding == null) return@launch
-                binding.updateStatus.text =
-                    getString(R.string.update_failed, t.message ?: t.javaClass.simpleName)
-            }
-        }
     }
 
     override fun onDestroyView() {

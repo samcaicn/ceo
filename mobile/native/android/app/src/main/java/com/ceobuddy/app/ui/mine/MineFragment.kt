@@ -21,6 +21,7 @@ import com.ceobuddy.app.databinding.FragmentMineBinding
 import com.ceobuddy.app.update.FeedArtifact
 import com.ceobuddy.app.update.FeedApp
 import com.ceobuddy.app.update.FeedUpdater
+import com.ceobuddy.app.ui.bind.BindActivity
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
@@ -55,8 +56,7 @@ class MineFragment : Fragment() {
         binding.apiEnvValue.text = getString(R.string.mine_api_env) + "：" + repo.apiBase()
         binding.deviceValue.text = getString(R.string.mine_api_env) + " · 设备已匿名登记"
 
-        binding.bindButton.setOnClickListener { bindPhone() }
-        binding.ssoButton.setOnClickListener { ssoLogin() }
+        binding.bindEntryButton.setOnClickListener { BindActivity.start(requireContext()) }
         binding.shareGenerate.setOnClickListener { generateShareCode() }
         binding.shareCopy.setOnClickListener { copyText(binding.shareCodeValue.text.toString()) }
         binding.joinButton.setOnClickListener { joinOrganization() }
@@ -123,36 +123,6 @@ class MineFragment : Fragment() {
         val recent = repo.recent().joinToString("、") { it.name }
         binding.recentValue.text = getString(R.string.mine_recent) + "：" +
             if (recent.isBlank()) "—" else recent
-    }
-
-    private fun bindPhone() {
-        val phone = binding.phoneInput.text.toString().trim()
-        val code = binding.codeInput.text.toString().trim()
-        if (!PHONE_PATTERN.matches(phone) || code.length != 6) {
-            showMessage("请输入 11 位手机号与 6 位验证码")
-            return
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            when (val r = repo.bind(phone, code)) {
-                is MobileRepository.Outcome.Ok -> {
-                    showMessage("绑定成功")
-                    load()
-                }
-                is MobileRepository.Outcome.Err -> showMessage(r.message)
-            }
-        }
-    }
-
-    private fun ssoLogin() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            when (val r = repo.sso("wechat")) {
-                is MobileRepository.Outcome.Ok -> {
-                    showMessage("登录成功")
-                    load()
-                }
-                is MobileRepository.Outcome.Err -> showMessage(r.message)
-            }
-        }
     }
 
     private fun generateShareCode() {
@@ -319,6 +289,5 @@ class MineFragment : Fragment() {
     companion object {
         private const val CHANNEL_WXPAY = "wxpay"
         private const val CHANNEL_ALIPAY = "alipay"
-        private val PHONE_PATTERN = Regex("^1[3-9]\\d{9}$")
     }
 }

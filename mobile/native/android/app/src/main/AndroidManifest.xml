@@ -30,6 +30,11 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <activity
+            android:name=".ui.bind.BindActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
         <!-- 热更下载的 APK 通过它交给系统安装器（content:// URI 授权读）。 -->
         <provider
             android:name="androidx.core.content.FileProvider"
